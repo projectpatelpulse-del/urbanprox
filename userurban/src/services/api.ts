@@ -3,10 +3,27 @@ import { API_URL } from '@env';
 import { ApiResponse, Vendor, Service, Booking } from '../types';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// Fallback URL if env is not loaded correctly
-// Note: For Android Emulator use 'http://10.0.2.2:3000/api'
-// Hardcoded for debugging Network Error
-const BASE_URL = 'http://192.168.1.48:3000/api';
+// Get API URL from environment with proper fallbacks
+// For web builds, process.env is available
+// For mobile, use @env package
+const getBaseUrl = () => {
+    // Check web environment first (Vercel deployment)
+    if (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_URL) {
+        return process.env.EXPO_PUBLIC_API_URL;
+    }
+
+    // Check @env package (mobile)
+    if (API_URL) {
+        return API_URL;
+    }
+
+    // Development fallback
+    return 'http://192.168.1.48:3000';
+};
+
+const BASE_URL = getBaseUrl() + '/api';
+
+console.log('🌐 API Base URL:', BASE_URL);
 
 const apiClient = axios.create({
     baseURL: BASE_URL,
