@@ -3,19 +3,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { ApiResponse, Vendor, Booking, BookingStatus, Location } from '@/types';
 
-import { API_URL } from '@env';
-
 // Base API configuration
 // Get API URL from environment with proper fallbacks
 const getBaseUrl = () => {
   // Check web environment first (Vercel deployment)
   if (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_URL) {
     return process.env.EXPO_PUBLIC_API_URL;
-  }
-
-  // Check @env package (mobile)
-  if (API_URL) {
-    return API_URL;
   }
 
   // Development fallback
