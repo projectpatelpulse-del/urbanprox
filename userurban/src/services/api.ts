@@ -21,7 +21,13 @@ const getBaseUrl = () => {
     return 'http://192.168.1.48:3000';
 };
 
-const BASE_URL = getBaseUrl() + '/api';
+// Ensure URL doesn't have trailing /api already
+let baseUrl = getBaseUrl();
+// Remove trailing /api if it exists to avoid duplication
+if (baseUrl.endsWith('/api')) {
+    baseUrl = baseUrl.slice(0, -4);
+}
+const BASE_URL = baseUrl + '/api';
 
 console.log('🌐 API Base URL:', BASE_URL);
 
