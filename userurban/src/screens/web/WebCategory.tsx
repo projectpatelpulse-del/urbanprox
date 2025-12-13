@@ -1,0 +1,456 @@
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Image } from 'react-native';
+import { WebLayout } from './WebLayout';
+import { colors, spacing, typography, shadows, borderRadius } from '../../theme/tokens';
+import { api } from '../../services/api';
+
+export const WebCategory = ({ onNavigate, params }: { onNavigate: (route: string, params?: any) => void, params?: any }) => {
+    const categoryId = params?.categoryId;
+    const categoryName = params?.categoryName || 'Services';
+    const searchQuery = params?.searchQuery;
+
+    const [subCategories, setSubCategories] = useState<any[]>([]);
+    const [vendors, setVendors] = useState<any[]>([]);
+    const [addons, setAddons] = useState<any[]>([]);
+    const [selectedServices, setSelectedServices] = useState<Set<string>>(new Set());
+    const [loading, setLoading] = useState(true);
+    const [isLeafCategory, setIsLeafCategory] = useState(false);
+
+    useEffect(() => {
+        loadData();
+    }, [categoryId, categoryName, searchQuery]);
+
+    const loadData = async () => {
+        try {
+            setLoading(true);
+
+            if (searchQuery) {
+                setIsLeafCategory(true);
+                return;
+            }
+
+            // Always load addons for the category
+            loadAddons();
+
+            if (categoryId) {
+                const catResponse = await api.getCategories(undefined, categoryId);
+
+                if (catResponse.success && catResponse.data && catResponse.data.length > 0) {
+                    setSubCategories(catResponse.data);
+                    setIsLeafCategory(false);
+                } else {
+                    setIsLeafCategory(true);
+                    await loadVendors();
+                }
+            } else {
+                setIsLeafCategory(true);
+            }
+        } catch (error) {
+            console.error('Failed to load category data:', error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const loadVendors = async () => {
+        try {
+            const response = await api.getAvailableVendors({
+                time: new Date().toISOString(),
+                serviceId: categoryId,
+            });
+
+            if (response.success) {
+                const mappedVendors = response.data.map((v: any) => ({
+                    id: v.id || v._id,
+                    name: v.name,
+                    image: v.image || v.profileImage || 'https://via.placeholder.com/150',
+                    rating: v.avgRating || v.rating || 4.8,
+                    reviewCount: v.ratingCount || v.totalJobs || 0,
+                    address: v.location?.address || 'Serving your area',
+                    nextAvailableAt: v.nextAvailableAt,
+                    subCategories: (v.services || []).map((s: any) => s.name)
+                }));
+                setVendors(mappedVendors);
+            }
+        } catch (error) {
+            console.error('Failed to load vendors:', error);
+        }
+    };
+
+    const loadAddons = async () => {
+        try {
+            if (!categoryId) return;
+
+            const currentCat = await api.getCategoryById(categoryId);
+            let mainCategoryId = categoryId;
+
+            if (currentCat.success && currentCat.data) {
+                if (currentCat.data.parentCategory) {
+                    const parentId = typeof currentCat.data.parentCategory === 'string'
+                        ? currentCat.data.parentCategory
+                        : currentCat.data.parentCategory._id || currentCat.data.parentCategory.id;
+
+                    const parentCat = await api.getCategoryById(parentId);
+                    if (parentCat.success && parentCat.data) {
+                        if (!parentCat.data.parentCategory) {
+                            mainCategoryId = parentCat.data._id || parentCat.data.id;
+                        } else {
+                            mainCategoryId = typeof parentCat.data.parentCategory === 'string'
+                                ? parentCat.data.parentCategory
+                                : parentCat.data.parentCategory._id || parentCat.data.parentCategory.id;
+                        }
+                    }
+                }
+            }
+
+            const response = await api.getAddons(mainCategoryId);
+            if (response.success) {
+                setAddons(response.data);
+            }
+        } catch (error) {
+            console.error('Failed to load addons:', error);
+        }
+    };
+
+    const toggleServiceSelection = (serviceId: string) => {
+        const newSelected = new Set(selectedServices);
+        if (newSelected.has(serviceId)) {
+            newSelected.delete(serviceId);
+        } else {
+            newSelected.add(serviceId);
+        }
+        setSelectedServices(newSelected);
+    };
+
+    const handleProceed = () => {
+        if (selectedServices.size === 0) return;
+
+        const selectedItems = subCategories.filter(cat => selectedServices.has(cat._id || cat.id));
+
+        onNavigate('multi-service-booking', {
+            services: selectedItems,
+            addons: addons
+        });
+    };
+
+    const handleSubCategoryClick = (subCat: any) => {
+        if (subCat.level === 'child') {
+            toggleServiceSelection(subCat._id || subCat.id);
+        } else {
+            onNavigate('category', {
+                categoryId: subCat._id || subCat.id,
+                categoryName: subCat.name
+            });
+        }
+    };
+
+    const getAvailabilityText = (dateStr: string) => {
+        if (!dateStr) return 'Available Now';
+        const date = new Date(dateStr);
+        const now = new Date();
+        const diffMs = date.getTime() - now.getTime();
+        const diffMins = Math.floor(diffMs / 60000);
+
+        if (diffMins < 0) return 'Available Now';
+        if (diffMins < 60) return `Available in ${diffMins} mins`;
+        const diffHours = Math.floor(diffMins / 60);
+        if (diffHours < 24) return `Available in ${diffHours} hours`;
+        const diffDays = Math.floor(diffHours / 24);
+        return `Available in ${diffDays} days`;
+    };
+
+    const hasChildCategories = subCategories.some(cat => cat.level === 'child');
+
+    return (
+        <WebLayout onNavigate={onNavigate}>
+            <View style={styles.container}>
+                <View style={styles.sidebar}>
+                    <Text style={styles.filterTitle}>Filters</Text>
+                    <View style={styles.filterSection}>
+                        <Text style={styles.filterLabel}>Sort By</Text>
+                        <TouchableOpacity style={styles.filterOption}><Text style={styles.filterText}>Recommended</Text></TouchableOpacity>
+                        <TouchableOpacity style={styles.filterOption}><Text style={styles.filterText}>Price: Low to High</Text></TouchableOpacity>
+                        <TouchableOpacity style={styles.filterOption}><Text style={styles.filterText}>Price: High to Low</Text></TouchableOpacity>
+                        <TouchableOpacity style={styles.filterOption}><Text style={styles.filterText}>Rating: High to Low</Text></TouchableOpacity>
+                    </View>
+                </View>
+
+                <ScrollView contentContainerStyle={styles.content}>
+                    <View style={styles.headerRow}>
+                        <Text style={styles.pageTitle}>
+                            {categoryName === 'Search Results' && searchQuery ? `Results for "${searchQuery}"` : categoryName}
+                        </Text>
+
+                        {hasChildCategories && selectedServices.size > 0 && (
+                            <TouchableOpacity style={styles.proceedButton} onPress={handleProceed}>
+                                <Text style={styles.proceedButtonText}>
+                                    Proceed ({selectedServices.size} selected) →
+                                </Text>
+                            </TouchableOpacity>
+                        )}
+                    </View>
+
+                    {loading ? (
+                        <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 50 }} />
+                    ) : isLeafCategory ? (
+                        <View style={styles.grid}>
+                            {vendors.length === 0 ? (
+                                <Text style={{ color: colors.textSecondary }}>No professionals available.</Text>
+                            ) : (
+                                vendors.map((vendor) => (
+                                    <TouchableOpacity
+                                        key={vendor.id}
+                                        style={styles.vendorCard}
+                                        onPress={() => onNavigate('vendor-profile', { vendor })}
+                                    >
+                                        <Image source={{ uri: vendor.image }} style={styles.vendorImage} />
+                                        <View style={styles.vendorInfo}>
+                                            <Text style={styles.vendorName}>{vendor.name}</Text>
+                                            <View style={styles.ratingRow}>
+                                                <Text style={styles.ratingText}>⭐ {vendor.rating} ({vendor.reviewCount})</Text>
+                                            </View>
+                                            <Text style={styles.vendorAddress} numberOfLines={1}>{vendor.address}</Text>
+                                            <Text style={styles.availabilityText}>
+                                                {getAvailabilityText(vendor.nextAvailableAt)}
+                                            </Text>
+                                            <View style={styles.tagsContainer}>
+                                                {vendor.subCategories.slice(0, 3).map((tag: string, index: number) => (
+                                                    <View key={index} style={styles.tag}>
+                                                        <Text style={styles.tagText}>{tag}</Text>
+                                                    </View>
+                                                ))}
+                                            </View>
+                                        </View>
+                                    </TouchableOpacity>
+                                ))
+                            )}
+                        </View>
+                    ) : (
+                        <View style={styles.subCategoriesGrid}>
+                            {subCategories.map((subCat) => {
+                                const isSelected = selectedServices.has(subCat._id || subCat.id);
+                                const isChild = subCat.level === 'child';
+
+                                return (
+                                    <TouchableOpacity
+                                        key={subCat._id || subCat.id}
+                                        style={[
+                                            styles.subCategoryCard,
+                                            isChild && isSelected && { borderColor: colors.primary, borderWidth: 2 }
+                                        ]}
+                                        onPress={() => handleSubCategoryClick(subCat)}
+                                    >
+                                        <View style={styles.subCategoryImageContainer}>
+                                            <img
+                                                src={subCat.image || 'https://via.placeholder.com/150'}
+                                                alt={subCat.name}
+                                                style={{ width: '100%', height: '100%', objectFit: 'cover' } as any}
+                                            />
+                                        </View>
+                                        <View style={styles.subCategoryInfo}>
+                                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                                                <Text style={styles.subCategoryName}>{subCat.name}</Text>
+                                                {isChild && (
+                                                    <View style={{ marginLeft: 8 }}>
+                                                        <Text style={{ fontSize: 20 }}>
+                                                            {isSelected ? '☑️' : '⬜'}
+                                                        </Text>
+                                                    </View>
+                                                )}
+                                            </View>
+                                            {subCat.description && (
+                                                <Text style={styles.subCategoryDesc} numberOfLines={2}>
+                                                    {subCat.description}
+                                                </Text>
+                                            )}
+                                            <View style={{ flexDirection: 'row', marginTop: 8, alignItems: 'center' }}>
+                                                {subCat.level === 'child' && (
+                                                    <>
+                                                        {(subCat.basePrice !== undefined || subCat.price !== undefined) && (
+                                                            <Text style={{ fontSize: 14, color: colors.primary, fontWeight: 'bold', marginRight: 12 }}>
+                                                                ₹{subCat.basePrice || subCat.price}
+                                                            </Text>
+                                                        )}
+                                                        {subCat.duration > 0 && (
+                                                            <Text style={{ fontSize: 14, color: colors.textSecondary }}>
+                                                                {subCat.duration} min
+                                                            </Text>
+                                                        )}
+                                                    </>
+                                                )}
+                                            </View>
+                                        </View>
+                                    </TouchableOpacity>
+                                );
+                            })}
+                        </View>
+                    )}
+                </ScrollView>
+            </View>
+        </WebLayout>
+    );
+};
+
+const styles = StyleSheet.create({
+    container: {
+        flex: 1,
+        flexDirection: 'row',
+        maxWidth: 1200,
+        alignSelf: 'center',
+        width: '100%',
+        paddingTop: spacing.xl,
+    },
+    sidebar: {
+        width: 250,
+        paddingRight: spacing.xl,
+        borderRightWidth: 1,
+        borderRightColor: colors.border,
+    },
+    filterTitle: {
+        ...typography.h3,
+        marginBottom: spacing.m,
+    },
+    filterSection: {
+        marginBottom: spacing.l,
+    },
+    filterLabel: {
+        ...typography.bodyBold,
+        marginBottom: spacing.s,
+        color: colors.textSecondary,
+    },
+    filterOption: {
+        paddingVertical: spacing.xs,
+    },
+    filterText: {
+        ...typography.body,
+        color: colors.text,
+    },
+    content: {
+        flex: 1,
+        paddingLeft: spacing.xl,
+        paddingBottom: spacing.xl,
+    },
+    headerRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: spacing.l,
+    },
+    pageTitle: {
+        ...typography.h1,
+        marginBottom: 0,
+    },
+    proceedButton: {
+        backgroundColor: colors.primary,
+        paddingHorizontal: spacing.l,
+        paddingVertical: spacing.m,
+        borderRadius: borderRadius.m,
+        ...shadows.small,
+    },
+    proceedButtonText: {
+        ...typography.bodyBold,
+        color: colors.white,
+        fontSize: 16,
+    },
+    grid: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: spacing.m,
+    },
+    subCategoriesGrid: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: spacing.m,
+    },
+    subCategoryCard: {
+        width: '48%',
+        backgroundColor: colors.white,
+        borderRadius: borderRadius.m,
+        overflow: 'hidden',
+        ...shadows.small,
+        borderWidth: 1,
+        borderColor: colors.border,
+        marginBottom: spacing.m,
+    },
+    subCategoryImageContainer: {
+        width: '100%',
+        height: 150,
+        backgroundColor: colors.surface,
+    },
+    subCategoryInfo: {
+        padding: spacing.m,
+    },
+    subCategoryName: {
+        ...typography.h3,
+        fontSize: 18,
+        marginBottom: spacing.xs,
+    },
+    subCategoryDesc: {
+        ...typography.body,
+        color: colors.textSecondary,
+        fontSize: 14,
+    },
+    vendorCard: {
+        width: '48%',
+        backgroundColor: colors.white,
+        borderRadius: borderRadius.m,
+        padding: spacing.m,
+        marginBottom: spacing.m,
+        flexDirection: 'row',
+        ...shadows.small,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    vendorImage: {
+        width: 80,
+        height: 80,
+        borderRadius: borderRadius.s,
+        marginRight: spacing.m,
+    },
+    vendorInfo: {
+        flex: 1,
+    },
+    vendorName: {
+        ...typography.h3,
+        fontSize: 16,
+        marginBottom: spacing.xs,
+    },
+    ratingRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: spacing.xs,
+    },
+    ratingText: {
+        ...typography.body,
+        fontSize: 14,
+        color: colors.textSecondary,
+    },
+    vendorAddress: {
+        ...typography.body,
+        fontSize: 12,
+        color: colors.textSecondary,
+        marginBottom: spacing.xs,
+    },
+    availabilityText: {
+        ...typography.bodyBold,
+        fontSize: 13,
+        color: colors.primary,
+        marginBottom: spacing.xs,
+    },
+    tagsContainer: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: spacing.xs,
+    },
+    tag: {
+        backgroundColor: colors.surface,
+        paddingHorizontal: spacing.xs,
+        paddingVertical: 2,
+        borderRadius: borderRadius.s,
+    },
+    tagText: {
+        ...typography.body,
+        fontSize: 11,
+        color: colors.textSecondary,
+    },
+});
