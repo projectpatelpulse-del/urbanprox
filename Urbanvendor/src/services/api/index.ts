@@ -3,15 +3,34 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { ApiResponse, Vendor, Booking, BookingStatus, Location } from '@/types';
 
-// Base API configuration
-const DEV_API_PORT = 3000;
-const DEV_API_LAN_IP = '192.168.1.48'; // update this to your machine IP if it changes
+import { API_URL } from '@env';
 
-export const BASE_URL = __DEV__
-  ? Platform.OS === 'web'
-    ? `http://localhost:${DEV_API_PORT}/api`
-    : `http://${DEV_API_LAN_IP}:${DEV_API_PORT}/api`
-  : 'https://your-api-domain.com/api';
+// Base API configuration
+// Get API URL from environment with proper fallbacks
+const getBaseUrl = () => {
+  // Check web environment first (Vercel deployment)
+  if (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_URL) {
+    return process.env.EXPO_PUBLIC_API_URL;
+  }
+
+  // Check @env package (mobile)
+  if (API_URL) {
+    return API_URL;
+  }
+
+  // Development fallback
+  return 'http://192.168.1.48:3000';
+};
+
+// Ensure URL doesn't have trailing /api already
+let baseUrl = getBaseUrl();
+// Remove trailing /api if it exists to avoid duplication
+if (baseUrl.endsWith('/api')) {
+  baseUrl = baseUrl.slice(0, -4);
+}
+export const BASE_URL = baseUrl + '/api';
+
+console.log('🌐 Vendor API Base URL:', BASE_URL);
 
 class ApiClient {
   private client: AxiosInstance;
