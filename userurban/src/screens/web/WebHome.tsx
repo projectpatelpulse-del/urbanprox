@@ -58,6 +58,33 @@ const SPOTLIGHT = [
     { id: '5', title: 'Smart Home', color: '#E8F5E9', icon: 'home-outline', textColor: '#1B5E20' },
 ];
 
+const FALLBACK_BANNERS = [
+    {
+        _id: 'fb1',
+        title: 'Deep Cleaning Festival',
+        description: 'Flat 20% OFF on Full Home Cleaning. Code: CLEAN20',
+        image: 'https://t3.ftcdn.net/jpg/02/36/57/44/360_F_236574440_2nE6HY9HHgjxxNFrq741saHUtOneXAYP.jpg?auto=format&fit=crop&w=800&q=80', // Cleaner wiping shelf
+        linkType: 'category',
+        linkTo: 'Cleaning'
+    },
+    {
+        _id: 'fb2',
+        title: 'Summer Ready AC Service',
+        description: 'Expert servicing starts at just ₹499. Book Now!',
+        image: 'https://images.unsplash.com/photo-1581092918056-0c4c3acd3789?auto=format&fit=crop&w=800&q=80', // Technician working
+        linkType: 'category',
+        linkTo: 'AC Repair'
+    },
+    {
+        _id: 'fb3',
+        title: 'Luxury Spa at Home',
+        description: 'Premium relaxing therapies starting @ ₹999',
+        image: 'https://images.unsplash.com/photo-1540555700478-4be289fbecef?q=80&w=1000&auto=format&fit=crop',
+        linkType: 'category',
+        linkTo: 'Home Salon'
+    }
+];
+
 export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: any) => void }) => {
     const [categories, setCategories] = useState<any[]>([]);
     const [showAllCategories, setShowAllCategories] = useState(false);
@@ -233,17 +260,25 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
                 console.log('🔵 WEB: Fetching banners from API...');
                 const response = await api.getBanners();
                 console.log('🔵 WEB: Banner API response:', response);
-                if (response.success && response.data) {
+                if (response.success && response.data && response.data.length > 0) {
                     const publishedBanners = response.data.filter(
                         (banner: any) => banner.isActive && banner.position === 'home_top'
                     );
-                    console.log('🔵 WEB: Published banners:', publishedBanners.length, publishedBanners);
-                    setBanners(publishedBanners);
+
+                    if (publishedBanners.length > 0) {
+                        console.log('🔵 WEB: Published banners:', publishedBanners.length, publishedBanners);
+                        setBanners(publishedBanners);
+                    } else {
+                        console.log('⚠️ WEB: No published banners found.');
+                        setBanners([]);
+                    }
                 } else {
-                    console.log('❌ WEB: No banners from API');
+                    console.log('❌ WEB: No banners from API or empty data');
+                    setBanners([]);
                 }
             } catch (error) {
                 console.error('❌ WEB: Failed to fetch banners:', error);
+                setBanners([]);
             }
         };
 
@@ -280,15 +315,13 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
                         setMostBooked(filteredServices);
                     }
 
-                    // Cleaning Services - more flexible matching
-                    const cleaningServs = services.filter((s: any) => {
+                    // Car Wash & Laundry Services
+                    const carLaundryServs = services.filter((s: any) => {
                         const cat = s.category?.toLowerCase() || '';
-                        const name = s.name?.toLowerCase() || '';
-                        return cat.includes('clean') || cat.includes('pest') ||
-                            name.includes('clean') || name.includes('pest');
+                        return cat.includes('car') || cat.includes('wash') || cat.includes('laundry') || cat.includes('dry clean');
                     });
-                    console.log('🧹 Cleaning services found:', cleaningServs.length, cleaningServs);
-                    setCleaningServices(cleaningServs);
+                    console.log('🚗 Car & Laundry services found:', carLaundryServs.length, carLaundryServs);
+                    setCleaningServices(carLaundryServs);
 
                     // Appliance Services - more flexible matching
                     const applianceServs = services.filter((s: any) => {
@@ -547,15 +580,30 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
                             contentContainerStyle={styles.offersContainer}
                             style={styles.offersScroll}
                         >
-                            {banners.length > 0 ? banners.map((banner, index) => (
+                            {/* Combine Real Banners + Fallback to ensure at least 3 items */}
+                            {[...banners, ...FALLBACK_BANNERS].slice(0, Math.max(3, banners.length)).map((banner, index) => (
                                 <Pressable
-                                    key={banner._id || index}
+                                    key={banner._id || `fallback-${index}`}
                                     style={({ hovered }: any) => [
                                         styles.offerCard,
                                         hovered && styles.offerCardHover
                                     ]}
+                                    onPress={() => {
+                                        if (banner.linkType === 'category' && banner.linkTo) {
+                                            onNavigate('category', { categoryName: banner.linkTo });
+                                        }
+                                    }}
                                 >
-                                    <Image source={{ uri: banner.image }} style={styles.offerImage as any} resizeMode="cover" />
+                                    <img
+                                        src={banner.image}
+                                        alt={banner.title}
+                                        style={{
+                                            width: '100%',
+                                            height: '100%',
+                                            objectFit: 'cover',
+                                            display: 'block'
+                                        } as any}
+                                    />
                                     <View style={styles.bannerOverlay}>
                                         <Text style={styles.bannerText}>{banner.title}</Text>
                                         {banner.description && (
@@ -563,11 +611,7 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
                                         )}
                                     </View>
                                 </Pressable>
-                            )) : (
-                                <View style={{ padding: 40, alignItems: 'center' }}>
-                                    <Text style={{ fontSize: 16, color: '#666' }}>No banners available</Text>
-                                </View>
-                            )}
+                            ))}
                         </ScrollView>
 
                         <TouchableOpacity
@@ -649,7 +693,7 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
                 {/* Cleaning & Pest Control Section */}
                 <View style={styles.section}>
                     <View style={styles.sectionHeader}>
-                        <Text style={styles.sectionTitle}>Cleaning & pest control</Text>
+                        <Text style={styles.sectionTitle}>Car Wash & Laundry</Text>
                     </View>
                     <View style={styles.offersWrapper}>
                         <ScrollView
@@ -1023,12 +1067,14 @@ const styles = StyleSheet.create({
         bottom: 0,
         left: 0,
         right: 0,
-        backgroundColor: 'rgba(0,0,0,0.6)', // Darker overlay
-        padding: spacing.l,
+        backgroundColor: 'rgba(0,0,0,0.8)', // Darker for better contrast
+        padding: spacing.l, // More padding
+        paddingBottom: spacing.l + 4,
     },
     bannerText: {
         ...typography.h3, // Larger text
         color: colors.white,
+        fontSize: 18, // Larger title
     },
     pagination: {
         position: 'absolute',
