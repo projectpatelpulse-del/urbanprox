@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Platform, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Platform, ScrollView, useWindowDimensions } from 'react-native';
 import { colors, spacing, typography, shadows, borderRadius, palette } from '../../theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../../services/api';
@@ -9,10 +9,12 @@ import { useNotifications } from '../../context/NotificationContext';
 
 interface WebLayoutProps {
     children: React.ReactNode;
-    onNavigate?: (route: string) => void;
+    onNavigate?: (route: string, params?: any) => void;
 }
 
 export const WebLayout: React.FC<WebLayoutProps> = ({ children, onNavigate }) => {
+    const { width } = useWindowDimensions();
+    const isMobile = width < 768;
     const [userAddress, setUserAddress] = useState<string>('Select Location');
     const [isLoadingAddress, setIsLoadingAddress] = useState(true);
     const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -33,6 +35,13 @@ export const WebLayout: React.FC<WebLayoutProps> = ({ children, onNavigate }) =>
     const fetchUserAddress = async () => {
         console.log('🔍 fetchUserAddress: Starting...');
         try {
+            // 1. Try to load correctly saved local location first (as fallback or initial state)
+            const savedLocation = await AsyncStorage.getItem('user_location');
+            if (savedLocation) {
+                console.log('📍 using saved location:', savedLocation);
+                setUserAddress(savedLocation);
+            }
+
             const token = await AsyncStorage.getItem('userToken');
             console.log('🔍 fetchUserAddress: Token exists?', !!token);
             if (!token) {
@@ -82,9 +91,12 @@ export const WebLayout: React.FC<WebLayoutProps> = ({ children, onNavigate }) =>
                     const defaultAddress = profile.addresses.find((addr: any) => addr.isDefault) || profile.addresses[0];
                     const addressText = `${defaultAddress.city || defaultAddress.area || defaultAddress.locality || 'Your Location'}`;
                     setUserAddress(addressText);
+                    AsyncStorage.setItem('user_location', addressText);
                 } else if (profile.location) {
                     // Fallback to location if no addresses
-                    setUserAddress(profile.location.city || profile.location.area || 'Your Location');
+                    const locText = profile.location.city || profile.location.area || 'Your Location';
+                    setUserAddress(locText);
+                    AsyncStorage.setItem('user_location', locText);
                 }
             }
         } catch (error: any) {
@@ -147,6 +159,9 @@ export const WebLayout: React.FC<WebLayoutProps> = ({ children, onNavigate }) =>
             const locationName = await reverseGeocode(latitude, longitude);
             setUserAddress(locationName);
 
+            // Save to local storage for persistence
+            await AsyncStorage.setItem('user_location', locationName);
+
             // If user is authenticated, save this location
             if (isAuthenticated) {
                 try {
@@ -175,6 +190,7 @@ export const WebLayout: React.FC<WebLayoutProps> = ({ children, onNavigate }) =>
                     const manualCity = window.prompt('Enter your city name:', 'New Delhi');
                     if (manualCity) {
                         setUserAddress(manualCity);
+                        AsyncStorage.setItem('user_location', manualCity);
                         if (isAuthenticated) {
                             try {
                                 await api.updateProfile({
@@ -213,20 +229,34 @@ export const WebLayout: React.FC<WebLayoutProps> = ({ children, onNavigate }) =>
             <View style={styles.navbar}>
                 <View style={styles.navContent}>
                     <View style={styles.navLeft}>
-                        <Text style={styles.logo}>Urban Prox</Text>
+                        <TouchableOpacity onPress={() => onNavigate?.('home')}>
+                            <Text style={styles.logo}>Urban Prox</Text>
+                        </TouchableOpacity>
                         <TouchableOpacity style={styles.locationContainer} onPress={handleLocationClick}>
                             <Ionicons name="location-outline" size={20} color={colors.black} />
-                            <Text style={styles.locationText}>{isLoadingAddress ? 'Loading...' : userAddress}</Text>
-                            <Ionicons name="chevron-down" size={16} color={colors.textSecondary} />
+                            {!isMobile && (
+                                <>
+                                    <Text style={styles.locationText}>{isLoadingAddress ? 'Loading...' : userAddress}</Text>
+                                    <Ionicons name="chevron-down" size={16} color={colors.textSecondary} />
+                                </>
+                            )}
                         </TouchableOpacity>
                     </View>
 
                     <View style={styles.navRight}>
                         <TouchableOpacity style={styles.navLink} onPress={() => onNavigate?.('home')}>
-                            <Text style={styles.navLinkText}>Home</Text>
+                            {isMobile ? (
+                                <Ionicons name="home-outline" size={24} color={colors.text} />
+                            ) : (
+                                <Text style={styles.navLinkText}>Home</Text>
+                            )}
                         </TouchableOpacity>
                         <TouchableOpacity style={styles.navLink} onPress={() => onNavigate?.('bookings')}>
-                            <Text style={styles.navLinkText}>Bookings</Text>
+                            {isMobile ? (
+                                <Ionicons name="calendar-outline" size={24} color={colors.text} />
+                            ) : (
+                                <Text style={styles.navLinkText}>Bookings</Text>
+                            )}
                         </TouchableOpacity>
 
                         {/* Notification Bell */}
@@ -297,23 +327,23 @@ export const WebLayout: React.FC<WebLayoutProps> = ({ children, onNavigate }) =>
                 <View style={styles.footer}>
                     <View style={styles.footerContent}>
                         <View style={styles.footerColumn}>
-                            <Text style={styles.footerTitle}>Company</Text>
-                            <Text style={styles.footerLink}>About Us</Text>
-                            <Text style={styles.footerLink}>Terms & Conditions</Text>
-                            <Text style={styles.footerLink}>Privacy Policy</Text>
-                            <Text style={styles.footerLink}>Anti-Discrimination Policy</Text>
-                            <Text style={styles.footerLink}>Impact</Text>
+                            <Text style={styles.footerTitle}>Urbanprox</Text>
+                            <Text style={styles.footerLink} onPress={() => onNavigate?.('static', { page: 'about-us' })}>About Us</Text>
+                            <Text style={styles.footerLink} onPress={() => onNavigate?.('static', { page: 'terms' })}>Terms & Conditions</Text>
+                            <Text style={styles.footerLink} onPress={() => onNavigate?.('static', { page: 'privacy' })}>Privacy Policy</Text>
+                            <Text style={styles.footerLink} onPress={() => onNavigate?.('static', { page: 'anti-discrimination' })}>Anti-Discrimination Policy</Text>
+                            <Text style={styles.footerLink} onPress={() => onNavigate?.('static', { page: 'impact' })}>Impact</Text>
                         </View>
                         <View style={styles.footerColumn}>
                             <Text style={styles.footerTitle}>For Customers</Text>
-                            <Text style={styles.footerLink}>UC Reviews</Text>
-                            <Text style={styles.footerLink}>Categories Near You</Text>
-                            <Text style={styles.footerLink}>Blog</Text>
-                            <Text style={styles.footerLink}>Contact Us</Text>
+                            <Text style={styles.footerLink} onPress={() => onNavigate?.('static', { page: 'reviews' })}>Reviews</Text>
+                            <Text style={styles.footerLink} onPress={() => onNavigate?.('static', { page: 'categories-near-you' })}>Categories Near You</Text>
+                            <Text style={styles.footerLink} onPress={() => onNavigate?.('static', { page: 'blog' })}>Blog</Text>
+                            <Text style={styles.footerLink} onPress={() => onNavigate?.('static', { page: 'contact-us' })}>Contact Us</Text>
                         </View>
                         <View style={styles.footerColumn}>
                             <Text style={styles.footerTitle}>For Partners</Text>
-                            <Text style={styles.footerLink}>Register as a Professional</Text>
+                            <Text style={styles.footerLink} onPress={() => onNavigate?.('static', { page: 'register-professional' })}>Register as a Professional</Text>
                         </View>
                         <View style={styles.footerColumn}>
                             <Text style={styles.footerTitle}>Social Links</Text>
