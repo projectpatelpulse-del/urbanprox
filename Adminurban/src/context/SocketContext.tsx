@@ -51,10 +51,26 @@ export const SocketProvider = ({ children }: { children: ReactNode }) => {
                     setNotifications(response.data);
                 }
 
-                const SOCKET_URL = process.env.REACT_APP_API_URL || 'http://localhost:3000';
+                // Get Socket URL (clean /api suffix)
+                const getSocketUrl = () => {
+                    if (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_URL) {
+                        const url = process.env.EXPO_PUBLIC_API_URL;
+                        return url.endsWith('/api') ? url.slice(0, -4) : url;
+                    }
+
+                    return Platform.select({
+                        web: __DEV__ ? 'http://localhost:3000' : 'https://urbanproxbackend.onrender.com',
+                        android: 'http://192.168.1.48:3000',
+                        ios: 'http://192.168.1.48:3000',
+                        default: 'https://urbanproxbackend.onrender.com'
+                    });
+                };
+
+                const socketUrl = getSocketUrl();
+                console.log('🔌 Admin Socket URL:', socketUrl);
 
                 // Connect to the Socket.IO server
-                newSocket = io(SOCKET_URL, {
+                newSocket = io(socketUrl, {
                     auth: { token },
                     transports: ['websocket'], // Force websocket
                 });

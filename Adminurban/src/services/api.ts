@@ -3,12 +3,27 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 
 // Use localhost for web and LAN IP for mobile devices
-const API_URL = Platform.select({
-    web: 'http://127.0.0.1:3000/api',
-    android: 'http://192.168.1.48:3000/api', // Use LAN IP for physical devices
-    ios: 'http://192.168.1.48:3000/api',
-    default: 'http://192.168.1.48:3000/api' // Fallback
-});
+// Helper to get API URL
+const getApiUrl = () => {
+    // Check for Vercel/Web environment variable
+    if (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_URL) {
+        return process.env.EXPO_PUBLIC_API_URL;
+    }
+
+    // Fallback based on Platform
+    return Platform.select({
+        // For web dev fallback, use localhost or PROD
+        web: __DEV__ ? 'http://localhost:3000/api' : 'https://urbanproxbackend.onrender.com/api',
+        // For physical devices
+        android: 'http://192.168.1.48:3000/api',
+        ios: 'http://192.168.1.48:3000/api',
+        // DEFAULT FALLBACK (Safety Net)
+        default: 'https://urbanproxbackend.onrender.com/api'
+    });
+};
+
+const API_URL = getApiUrl();
+console.log('🌐 Admin API Base URL:', API_URL);
 
 const apiClient = axios.create({
     baseURL: API_URL,
