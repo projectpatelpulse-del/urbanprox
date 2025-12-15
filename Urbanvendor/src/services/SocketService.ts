@@ -54,16 +54,21 @@ class SocketService {
     }
 
     // Replace with your actual socket server URL
-    const SOCKET_URL = process.env.EXPO_PUBLIC_API_URL || (
-      __DEV__
-        ? Platform.OS === 'web'
-          ? 'http://localhost:3000'
-          : 'http://192.168.1.48:3000'
-        : 'https://your-production-url.com'
-    );
+    const socketUrl =
+      typeof process !== 'undefined' && process.env.EXPO_PUBLIC_API_URL
+        ? process.env.EXPO_PUBLIC_API_URL
+        : __DEV__
+          ? Platform.OS === 'web'
+            ? 'http://localhost:3000'
+            : 'http://192.168.1.48:3000'
+          : 'https://urbanproxbackend.onrender.com';
 
+    // Remove /api suffix if present for socket connection
+    const cleanSocketUrl = socketUrl.endsWith('/api')
+      ? socketUrl.slice(0, -4)
+      : socketUrl;
 
-    this.socket = io(SOCKET_URL, {
+    this.socket = io(cleanSocketUrl, {
       auth: {
         token,
         vendorId,
