@@ -60,7 +60,7 @@ class SocketService {
         : __DEV__
           ? Platform.OS === 'web'
             ? 'http://localhost:3000'
-            : 'http://192.168.1.48:3000'
+            : 'https://urbanproxbackend.onrender.com'
           : 'https://urbanproxbackend.onrender.com';
 
     // Remove /api suffix if present for socket connection

@@ -11,8 +11,8 @@ const getBaseUrl = () => {
     return process.env.EXPO_PUBLIC_API_URL;
   }
 
-  // Development fallback
-  return 'http://192.168.1.48:3000';
+  // Development fallback - changing to PROD for safety
+  return 'https://urbanproxbackend.onrender.com/api';
 };
 
 // Ensure URL doesn't have trailing /api already
