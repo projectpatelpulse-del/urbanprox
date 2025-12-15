@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Image, ScrollView, TouchableOpacity, TextInput, Dimensions, Platform, Pressable, Animated } from 'react-native';
+import { View, Text, StyleSheet, Image, ScrollView, TouchableOpacity, TextInput, Dimensions, Platform, Pressable, Animated, useWindowDimensions } from 'react-native';
 import { WebLayout } from './WebLayout';
 import { colors, spacing, typography, borderRadius, shadows } from '../../theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
@@ -86,6 +86,8 @@ const FALLBACK_BANNERS = [
 ];
 
 export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: any) => void }) => {
+    const { width } = useWindowDimensions();
+    const isMobile = width < 768;
     const [categories, setCategories] = useState<any[]>([]);
     const [showAllCategories, setShowAllCategories] = useState(false);
     const [mostBooked, setMostBooked] = useState<any[]>([]);
@@ -420,17 +422,17 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
 
                 {/* Hero Section */}
                 <View style={styles.heroBackground}>
-                    <View style={styles.heroContainer}>
-                        <Animated.View style={[styles.heroContent, { opacity: fadeAnim }]}>
+                    <View style={[styles.heroContainer, isMobile && { flexDirection: 'column', gap: spacing.l, paddingVertical: spacing.l }]}>
+                        <Animated.View style={[styles.heroContent, { opacity: fadeAnim }, isMobile && { alignItems: 'center', width: '100%', paddingRight: 0 }]}>
                             <View style={styles.qualityBadge}>
                                 <Ionicons name="star" size={12} color={colors.white} />
                                 <Text style={styles.qualityBadgeText}>4.8/5 Rated Professionals</Text>
                             </View>
 
-                            <Text style={styles.heroTitle}>Home services at your doorstep</Text>
-                            <Text style={styles.heroSubtitle}>Hygenic, Safe & Insured</Text>
+                            <Text style={[styles.heroTitle, isMobile && { fontSize: 36, lineHeight: 42, textAlign: 'center' }]}>Home services at your doorstep</Text>
+                            <Text style={[styles.heroSubtitle, isMobile && { fontSize: 18, textAlign: 'center' }]}>Hygenic, Safe & Insured</Text>
 
-                            <View style={styles.featuresRow}>
+                            <View style={[styles.featuresRow, isMobile && { justifyContent: 'center', flexWrap: 'wrap' }]}>
                                 <View style={styles.featureItem}>
                                     <Ionicons name="shield-checkmark" size={18} color={colors.success} />
                                     <Text style={styles.featureText}>Verified Pros</Text>
@@ -445,7 +447,7 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
                                 </View>
                             </View>
 
-                            <View style={styles.searchBox}>
+                            <View style={[styles.searchBox, isMobile && { width: '100%' }]}>
                                 <Ionicons name="search" size={24} color={colors.textSecondary} style={styles.searchIcon} />
                                 <TextInput
                                     placeholder="Search for 'AC Service', 'Cleaning'..."
@@ -454,7 +456,7 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
                                     onSubmitEditing={(e: any) => onNavigate('category', { categoryName: 'Search Results', searchQuery: e.nativeEvent.text })}
                                 />
                             </View>
-                            <View style={styles.trendingContainer}>
+                            <View style={[styles.trendingContainer, isMobile && { justifyContent: 'center' }]}>
                                 <Text style={styles.trendingLabel}>Trending:</Text>
                                 {['AC Repair', 'Cleaning', 'Painting', 'Massage'].map((tag) => (
                                     <TouchableOpacity key={tag} style={styles.trendingTag} onPress={() => onNavigate('category', { categoryName: tag })}>
@@ -464,7 +466,7 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
                             </View>
                         </Animated.View>
 
-                        <View style={styles.heroImageContainer}>
+                        <View style={[styles.heroImageContainer, isMobile && { width: '100%', height: 300 }]}>
                             <Image
                                 source={{ uri: 'https://res.cloudinary.com/urbanclap/image/upload/t_high_res_template,q_auto:low,f_auto/dpr_2,fl_progressive:steep,q_auto:low,f_auto,c_limit/images/growth/home-screen/1696852847761-574450.jpeg' }}
                                 style={styles.heroImage as any}
@@ -534,13 +536,14 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
                 {/* Spotlight Section */}
                 <View style={styles.section}>
                     <Text style={styles.sectionTitle}>In the Spotlight</Text>
-                    <View style={styles.spotlightContainer}>
+                    <View style={[styles.spotlightContainer, isMobile && { flexDirection: 'column', alignItems: 'center', width: '100%' }]}>
                         {SPOTLIGHT.map((item) => (
                             <Pressable
                                 key={item.id}
                                 style={({ hovered }: any) => [
                                     styles.spotlightCard,
                                     { backgroundColor: item.color },
+                                    isMobile && { width: '100%', maxWidth: 350 },
                                     hovered && styles.cardHover
                                 ]}
                                 onPress={() => onNavigate('category', { categoryName: item.title })}
@@ -670,8 +673,8 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
 
                 {/* Why Choose Us */}
                 <View style={[styles.section, { backgroundColor: colors.surface }]}>
-                    <Text style={styles.sectionTitle}>Why Urban Prox?</Text>
-                    <View style={styles.whyChooseContainer}>
+                    <Text style={[styles.sectionTitle, isMobile && { fontSize: 28, marginBottom: spacing.l }]}>Why Urban Prox?</Text>
+                    <View style={[styles.whyChooseContainer, isMobile && { flexDirection: 'column', alignItems: 'center', gap: spacing.l }]}>
                         <View style={styles.whyChooseItem}>
                             <Image source={{ uri: 'https://cdn-icons-png.flaticon.com/512/2910/2910795.png' }} style={styles.whyChooseIcon} />
                             <Text style={styles.whyChooseTitle}>Transparent Pricing</Text>
@@ -742,8 +745,8 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
 
                 {/* How it Works */}
                 <View style={styles.section}>
-                    <Text style={styles.sectionTitle}>How it works</Text>
-                    <View style={styles.stepsContainer}>
+                    <Text style={[styles.sectionTitle, isMobile && { fontSize: 28, marginBottom: spacing.l }]}>How it works</Text>
+                    <View style={[styles.stepsContainer, isMobile && { flexDirection: 'column', gap: spacing.l, marginTop: spacing.l }]}>
                         <View style={styles.stepItem}>
                             <View style={styles.stepIconBg}>
                                 <Ionicons name="search" size={32} color={colors.primary} />
@@ -751,7 +754,7 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
                             <Text style={styles.stepTitle}>Choose a Service</Text>
                             <Text style={styles.stepText}>Select from over 50+ services.</Text>
                         </View>
-                        <View style={styles.stepLine} />
+                        {!isMobile && <View style={styles.stepLine} />}
                         <View style={styles.stepItem}>
                             <View style={styles.stepIconBg}>
                                 <Ionicons name="calendar" size={32} color={colors.primary} />
@@ -759,7 +762,7 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
                             <Text style={styles.stepTitle}>Pick a Slot</Text>
                             <Text style={styles.stepText}>Choose a time that works for you.</Text>
                         </View>
-                        <View style={styles.stepLine} />
+                        {!isMobile && <View style={styles.stepLine} />}
                         <View style={styles.stepItem}>
                             <View style={styles.stepIconBg}>
                                 <Ionicons name="happy" size={32} color={colors.primary} />
@@ -772,13 +775,13 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
 
                 {/* Flash Sale Banner */}
                 <View style={[styles.section, { paddingVertical: 0, marginTop: spacing.xxl }]}>
-                    <View style={[styles.flashSaleCard, { backgroundColor: colors.primary, justifyContent: 'center' }]}>
-                        <View style={{ alignItems: 'center' }}>
+                    <View style={[styles.flashSaleCard, { backgroundColor: colors.primary, justifyContent: 'center' }, isMobile && { flexDirection: 'column', padding: spacing.l }]}>
+                        <View style={{ alignItems: 'center', width: '100%' }}>
                             <View style={styles.saleTag}>
                                 <Text style={styles.saleTagText}>FLASHSALE</Text>
                             </View>
-                            <Text style={[styles.flashSaleTitle, { color: colors.white, textAlign: 'center' }]}>Save up to 50%</Text>
-                            <Text style={[styles.flashSaleSubtitle, { color: 'rgba(255,255,255,0.9)', textAlign: 'center' }]}>On your first Home Cleaning booking</Text>
+                            <Text style={[styles.flashSaleTitle, { color: colors.white, textAlign: 'center' }, isMobile && { fontSize: 32 }]}>Save up to 50%</Text>
+                            <Text style={[styles.flashSaleSubtitle, { color: 'rgba(255,255,255,0.9)', textAlign: 'center' }, isMobile && { fontSize: 16 }]}>On your first Home Cleaning booking</Text>
                             <View style={styles.timerContainer}>
                                 <Ionicons name="time-outline" size={16} color={colors.white} />
                                 <Text style={[styles.flashSaleOffer, { color: colors.white }]}> Ends in 02:14:30</Text>
@@ -821,11 +824,11 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
 
                 {/* App Download Section */}
                 <View style={styles.section}>
-                    <View style={styles.appDownloadCard}>
-                        <View style={styles.appDownloadContent}>
-                            <Text style={styles.appDownloadTitle}>Experience the best of Urban Prox</Text>
-                            <Text style={styles.appDownloadSubtitle}>Get the app for exclusive deals and faster booking.</Text>
-                            <View style={styles.storeButtons}>
+                    <View style={[styles.appDownloadCard, isMobile && { flexDirection: 'column', height: 'auto' }]}>
+                        <View style={[styles.appDownloadContent, isMobile && { padding: spacing.l }]}>
+                            <Text style={[styles.appDownloadTitle, isMobile && { fontSize: 28, textAlign: 'center' }]}>Experience the best of Urban Prox</Text>
+                            <Text style={[styles.appDownloadSubtitle, isMobile && { fontSize: 16, textAlign: 'center' }]}>Get the app for exclusive deals and faster booking.</Text>
+                            <View style={[styles.storeButtons, isMobile && { justifyContent: 'center', flexWrap: 'wrap' }]}>
                                 <TouchableOpacity style={styles.storeButton}>
                                     <Ionicons name="logo-apple" size={24} color={colors.white} />
                                     <View>
@@ -844,7 +847,7 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
                         </View>
                         <Image
                             source={{ uri: 'https://images.unsplash.com/photo-1512428559087-560fa5ce7d87?w=600&q=80' }}
-                            style={styles.appDownloadImage}
+                            style={[styles.appDownloadImage, isMobile && { height: 300, width: '100%' }]}
                             resizeMode="contain"
                         />
                     </View>

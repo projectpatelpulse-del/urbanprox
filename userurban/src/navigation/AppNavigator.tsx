@@ -40,6 +40,7 @@ import { WebCart } from '../screens/web/WebCart';
 import { WebCheckout } from '../screens/web/WebCheckout';
 import { WebProfile } from '../screens/web/WebProfile';
 import { WebMultiServiceBooking } from '../screens/web/WebMultiServiceBooking';
+import { WebStaticPage } from '../screens/web/WebStaticPage';
 
 import { useTheme } from '../context/ThemeContext';
 import { checkAuth } from '../services/api';
@@ -158,6 +159,7 @@ const WebNavigator = () => {
     if (currentRoute.name === 'bookings') return <WebBookings onNavigate={navigate} />;
     if (currentRoute.name === 'profile') return <WebProfile onNavigate={navigate} />;
     if (currentRoute.name === 'login') return <WebLogin onNavigate={navigate} />;
+    if (currentRoute.name === 'static') return <WebStaticPage onNavigate={navigate} page={currentRoute.params.page} />;
 
     return <WebHome onNavigate={navigate} />;
 };
