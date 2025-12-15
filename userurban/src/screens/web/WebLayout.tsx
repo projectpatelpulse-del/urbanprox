@@ -35,7 +35,7 @@ export const WebLayout: React.FC<WebLayoutProps> = ({ children, onNavigate }) =>
     const fetchUserAddress = async () => {
         console.log('🔍 fetchUserAddress: Starting...');
         try {
-            // 1. Try to load correctly saved local location first (as fallback or initial state)
+            // 1. Try to load correctly saved local location first
             const savedLocation = await AsyncStorage.getItem('user_location');
             if (savedLocation) {
                 console.log('📍 using saved location:', savedLocation);
@@ -43,73 +43,70 @@ export const WebLayout: React.FC<WebLayoutProps> = ({ children, onNavigate }) =>
             }
 
             const token = await AsyncStorage.getItem('userToken');
-            console.log('🔍 fetchUserAddress: Token exists?', !!token);
-            if (!token) {
-                console.log('⚠️ fetchUserAddress: No token found, skipping socket connection');
+
+            if (token) {
+                const response = await api.getProfile();
+                if (response.success && response.data) {
+                    const profile = response.data;
+                    const userId = profile._id || profile.id;
+                    setIsAuthenticated(true);
+
+                    // Connect to socket
+                    SocketService.setNotificationHandler((title, body, type) => {
+                        addNotification(title, body, type);
+                        if (Platform.OS === 'web') {
+                            if (window.Notification && Notification.permission === "granted") {
+                                new Notification(title, { body });
+                            } else if (window.Notification && Notification.permission !== "denied") {
+                                Notification.requestPermission().then(permission => {
+                                    if (permission === "granted") new Notification(title, { body });
+                                });
+                            }
+                        }
+                    });
+                    SocketService.connect(userId, token);
+
+                    // Check for profile address
+                    if (profile.addresses && profile.addresses.length > 0) {
+                        const defaultAddress = profile.addresses.find((addr: any) => addr.isDefault) || profile.addresses[0];
+                        const addressText = `${defaultAddress.city || defaultAddress.area || defaultAddress.locality || 'Your Location'}`;
+                        setUserAddress(addressText);
+                        AsyncStorage.setItem('user_location', addressText);
+                    } else if (profile.location) {
+                        const locText = profile.location.city || profile.location.area || 'Your Location';
+                        setUserAddress(locText);
+                        AsyncStorage.setItem('user_location', locText);
+                    }
+                }
+            } else {
                 setIsAuthenticated(false);
-                setIsLoadingAddress(false);
-                return;
             }
 
-            console.log('🔍 fetchUserAddress: Calling api.getProfile()...');
-            const response = await api.getProfile();
-            console.log('🔍 fetchUserAddress: Profile response success?', response.success);
-
-            if (response.success && response.data) {
-                const profile = response.data;
-                const userId = profile._id || profile.id;
-                console.log('✅ fetchUserAddress: User authenticated, ID:', userId);
-                setIsAuthenticated(true);
-
-                // Connect to socket with notification handler that ADDS to context
-                console.log('🔌 fetchUserAddress: Setting up notification handler...');
-                SocketService.setNotificationHandler((title, body, type) => {
-                    console.log('🔔 Notification received via socket:', { title, body, type });
-                    // Add to NotificationContext so it appears in the dropdown
-                    addNotification(title, body, type);
-
-                    // Also show browser notification if on web
-                    if (Platform.OS === 'web') {
-                        if (window.Notification && Notification.permission === "granted") {
-                            new Notification(title, { body });
-                        } else if (window.Notification && Notification.permission !== "denied") {
-                            Notification.requestPermission().then(permission => {
-                                if (permission === "granted") {
-                                    new Notification(title, { body });
-                                }
-                            });
-                        }
+            // 3. Fallback to GPS if still "Select Location" (and not just loading)
+            // We check if we are still at default
+            // Note: We need to check state, but state updates are async. 
+            // We rely on 'savedLocation' check or the API success check.
+            const currentStored = await AsyncStorage.getItem('user_location');
+            if (!currentStored) {
+                console.log('🌍 Auto-detecting location via GPS...');
+                try {
+                    const position = await getCurrentLocation();
+                    const { latitude, longitude } = position.coords;
+                    const locationName = await reverseGeocode(latitude, longitude);
+                    if (locationName && locationName !== 'Your Location') {
+                        setUserAddress(locationName);
+                        AsyncStorage.setItem('user_location', locationName);
                     }
-                });
-
-                console.log('🔌 fetchUserAddress: Calling SocketService.connect()...');
-                SocketService.connect(userId, token);
-                console.log('✅ fetchUserAddress: SocketService.connect() called successfully');
-
-                // Check if user has addresses and get the first one or default address
-                if (profile.addresses && profile.addresses.length > 0) {
-                    const defaultAddress = profile.addresses.find((addr: any) => addr.isDefault) || profile.addresses[0];
-                    const addressText = `${defaultAddress.city || defaultAddress.area || defaultAddress.locality || 'Your Location'}`;
-                    setUserAddress(addressText);
-                    AsyncStorage.setItem('user_location', addressText);
-                } else if (profile.location) {
-                    // Fallback to location if no addresses
-                    const locText = profile.location.city || profile.location.area || 'Your Location';
-                    setUserAddress(locText);
-                    AsyncStorage.setItem('user_location', locText);
+                } catch (gpsError) {
+                    console.log('Could not auto-detect location');
                 }
             }
+
         } catch (error: any) {
-            // Only log if it's not a 401 (Unauthorized) error
-            if (error.response?.status !== 401) {
-                console.error('❌ fetchUserAddress: Error:', error);
-            } else {
-                console.log('⚠️ fetchUserAddress: 401 Unauthorized');
-            }
+            console.error('❌ fetchUserAddress: Error:', error);
             setIsAuthenticated(false);
         } finally {
             setIsLoadingAddress(false);
-            console.log('🔍 fetchUserAddress: Completed');
         }
     };
 
