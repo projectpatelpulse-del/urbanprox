@@ -21,7 +21,7 @@ const getBaseUrl = () => {
   }
 
   // Web fallback
-  return 'http://localhost:3000/api';
+  return __DEV__ ? 'http://localhost:3000/api' : 'https://urbanproxbackend.onrender.com/api';
 };
 
 // Ensure URL doesn't have trailing /api already

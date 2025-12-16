@@ -19,12 +19,14 @@ const getBaseUrl = () => {
         return `http://${LOCAL_IP}:3000`;
     }
 
-    // Web - check process.env or use localhost
+    // Web - check process.env or use Production URL
     if (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_URL) {
         return process.env.EXPO_PUBLIC_API_URL;
     }
 
-    return 'http://localhost:3000';
+    // Default Fallback
+    // If we are in development mode, use localhost. Otherwise (Production/Vercel), use live backend.
+    return __DEV__ ? 'http://localhost:3000' : 'https://urbanproxbackend.onrender.com';
 };
 
 // Ensure URL doesn't have trailing /api already
