@@ -3,16 +3,25 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { ApiResponse, Vendor, Booking, BookingStatus, Location } from '@/types';
 
+// Your current local IP address - CHANGE THIS when your IP changes
+const LOCAL_IP = '192.168.1.38';
+
 // Base API configuration
 // Get API URL from environment with proper fallbacks
 const getBaseUrl = () => {
+  // Mobile ALWAYS uses IP address (localhost won't work on physical devices)
+  if (Platform.OS === 'android' || Platform.OS === 'ios') {
+    // Development - use local IP
+    return `http://${LOCAL_IP}:3000/api`;
+  }
+
   // Check web environment first (Vercel deployment)
   if (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_URL) {
     return process.env.EXPO_PUBLIC_API_URL;
   }
 
-  // Development fallback - changing to PROD for safety
-  return 'https://urbanproxbackend.onrender.com/api';
+  // Web fallback
+  return 'http://localhost:3000/api';
 };
 
 // Ensure URL doesn't have trailing /api already

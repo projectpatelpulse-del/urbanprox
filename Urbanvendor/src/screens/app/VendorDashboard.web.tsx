@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity, Platform, Modal } from 'react-native';
 import { Card, Text, Button, Chip, Avatar, IconButton } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -8,18 +8,185 @@ import { useAppDispatch, useAppSelector } from '@/store';
 import { fetchActiveBookings, acceptBooking, rejectBooking } from '@/store/slices/bookingSlice';
 import { toggleOnlineStatus } from '@/store/slices/authSlice';
 import WebLayout from '@/components/WebLayout';
+import SocketService from '../../services/SocketService';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { RootState } from '../../store';
+import { requestFcmToken, onMessageListener } from '../../config/firebasevendor';
+import { authAPI } from '../../services/api';
 import { theme } from '@/theme/theme';
 
 export default function VendorDashboard({ navigation }: any) {
     const dispatch = useAppDispatch();
     const { user } = useAppSelector((state) => state.auth);
-    const { activeBookings } = useAppSelector((state) => state.booking);
+    const { activeBookings, currentRequest } = useAppSelector((state) => state.booking);
     const [timers, setTimers] = React.useState<{ [key: string]: number }>({});
     const isOnline = user?.isOnline || false;
 
+    // Premium State
+    const [isPremium, setIsPremium] = React.useState((user as any)?.role === 'premium_vendor' || false);
+
+    // Premium Modal State
+    const [showPremiumModal, setShowPremiumModal] = React.useState(false);
+    const [premiumPlanning, setPremiumPlanning] = React.useState<'monthly' | 'yearly'>('monthly');
+    const [processingUpgrade, setProcessingUpgrade] = React.useState(false);
+
+    //  Connect Socket when component mounts
+    useEffect(() => {
+        const connectSocket = async () => {
+            // Debug: log user object
+            console.log('🔍 User object:', user);
+
+            const vendorId = user?.id || (user as any)?._id;
+            if (!vendorId) {
+                console.log('❌ No vendor ID found, skipping socket connect');
+                return;
+            }
+
+            try {
+                // Token is stored as 'authToken' during login
+                let token = await AsyncStorage.getItem('authToken');
+
+                // Fallback to localStorage for web
+                if (!token && Platform.OS === 'web' && typeof localStorage !== 'undefined') {
+                    token = localStorage.getItem('authToken') || localStorage.getItem('token');
+                    console.log('🔑 Checking localStorage:', token ? 'FOUND' : 'NOT FOUND');
+                }
+
+                console.log('🔑 Token:', token ? 'FOUND' : 'NOT FOUND');
+
+                if (token) {
+                    console.log('🔌 VendorDashboard: Connecting socket for vendor', vendorId);
+                    SocketService.connect(vendorId, token);
+                } else {
+                    console.log('❌ No token found, socket will not connect');
+                }
+            } catch (e) {
+                console.error('Socket connect error:', e);
+            }
+        };
+
+        connectSocket();
+
+        // Request notification permission
+        if (Platform.OS === 'web' && 'Notification' in window) {
+            Notification.requestPermission().then(p => console.log('🔔 Permission:', p));
+        }
+
+        return () => {
+            console.log('🔌 VendorDashboard: Disconnecting socket');
+            SocketService.disconnect();
+        };
+    }, [user?.id]);
+
+    // Initial fetch
     useEffect(() => {
         dispatch(fetchActiveBookings());
     }, [dispatch]);
+
+    // 🔔 Show notification with LOOPING sound when new booking comes in
+    const [notificationAudio, setNotificationAudio] = React.useState<any>(null);
+
+    useEffect(() => {
+        if (currentRequest && Platform.OS === 'web') {
+            console.log('📋 New booking request detected!', currentRequest);
+            dispatch(fetchActiveBookings());
+
+            // Request permission if not granted
+            if ('Notification' in window && Notification.permission === 'default') {
+                Notification.requestPermission();
+            }
+
+            // Play LOOPING sound until accept/reject
+            console.log('🔊 Starting looping notification sound...');
+
+            // Use SocketService sound (has looping built-in)
+            SocketService.playSound();
+
+            // Also try browser Audio as backup
+            try {
+                const audio = new (window as any).Audio('/notification.mp3');
+                audio.volume = 1.0;
+                audio.loop = true;
+                audio.play()
+                    .then(() => console.log('✅ Browser audio started!'))
+                    .catch((e: any) => console.log('⚠️ Browser audio blocked (normal on first visit):', e.message));
+                setNotificationAudio(audio);
+            } catch (e) {
+                console.log('⚠️ Browser audio fallback skipped');
+            }
+
+            // Show browser notification
+            console.log('🔔 Notification permission:', Notification.permission);
+            if ('Notification' in window && Notification.permission === 'granted') {
+                const notif = new Notification('New Booking Request! 🎉', {
+                    body: `${currentRequest.serviceName || 'Service'} from ${currentRequest.customerName || 'Customer'} - ₹${currentRequest.totalAmount || 0}`,
+                    icon: '/assets/icon.png',
+                    requireInteraction: true
+                });
+                console.log('✅ Notification created:', notif);
+            } else {
+                alert(`🔔 NEW BOOKING!\n${currentRequest.serviceName || 'Service'} from ${currentRequest.customerName || 'Customer'}`);
+            }
+        } else {
+            // 🛑 Stop sound when currentRequest becomes null (accepted/rejected)
+            if (notificationAudio) {
+                console.log('🔇 Stopping notification sound');
+                notificationAudio.pause();
+                notificationAudio.currentTime = 0;
+                setNotificationAudio(null);
+            }
+            // Also stop SocketService sound
+            SocketService.stopSound();
+        }
+    }, [currentRequest, dispatch]);
+
+    // Poll for updates every 10 seconds as a fallback
+    useEffect(() => {
+        const interval = setInterval(() => {
+            dispatch(fetchActiveBookings());
+        }, 10000);
+        return () => clearInterval(interval);
+    }, [dispatch]);
+
+    // Setup Push Notifications (Web)
+    useEffect(() => {
+        const setupNotifications = async () => {
+            if (Platform.OS === 'web') {
+                // 1. Get Token & Save
+                try {
+                    // Safety check
+                    const token = await requestFcmToken();
+                    if (token) {
+                        await authAPI.updateProfile({ fcmToken: token });
+                        console.log('✅ Vendor FCM Token synced');
+                    }
+                } catch (e) { console.warn('Firebase init skipped:', e); }
+
+                // 2. Listen for Messages
+                try {
+                    onMessageListener().then((payload: any) => {
+                        console.log('🔔 New Booking:', payload);
+                        if (payload.notification) {
+                            const title = payload.notification.title;
+                            // Native Browser Notification
+                            if (window.Notification && Notification.permission === "granted") {
+                                new Notification(title, {
+                                    body: payload.notification.body,
+                                    icon: '/assets/icon.png'
+                                });
+                            }
+                            // Also refresh bookings immediately
+                            dispatch(fetchActiveBookings());
+                        }
+                    });
+                } catch (e) { }
+            }
+        };
+        setupNotifications();
+    }, [dispatch]);
+
+    // Track auto-rejected bookings to prevent duplicate calls
+    const autoRejectedRef = React.useRef<Set<string>>(new Set());
 
     // Timer Logic for Pending Bookings
     useEffect(() => {
@@ -32,6 +199,13 @@ export default function VendorDashboard({ navigation }: any) {
                     const expiresAt = new Date(b.vendorOfferExpiresAt).getTime();
                     const diff = Math.max(0, Math.floor((expiresAt - now) / 1000));
                     newTimers[b.id] = diff;
+
+                    // ⏰ Auto-reject if timer hits 0
+                    if (diff === 0 && !autoRejectedRef.current.has(b.id)) {
+                        console.log('⏰ Timer expired for booking', b.id, '- Auto-rejecting...');
+                        autoRejectedRef.current.add(b.id);
+                        handleReject(b.id);
+                    }
                 }
             });
             setTimers(newTimers);
@@ -90,7 +264,7 @@ export default function VendorDashboard({ navigation }: any) {
                                 icon={isOnline ? "check-circle" : "close-circle"}
                                 onPress={handleToggleOnline}
                             >
-                                {isOnline ? 'Accepting Orders' : 'Offline'}
+                                {isOnline ? 'Online' : 'Offline'}
                             </Button>
                             <Button
                                 mode="contained"
@@ -276,17 +450,117 @@ export default function VendorDashboard({ navigation }: any) {
                             </Card.Content>
                         </Card>
 
-                        <LinearGradient colors={['#1e293b', '#334155']} style={styles.promoCard}>
-                            <MaterialCommunityIcons name="crown" size={32} color="#fbbf24" />
-                            <Text style={styles.promoTitle}>Go Premium</Text>
-                            <Text style={styles.promoText}>Get more visibility and 0% commission on your first 10 jobs.</Text>
-                            <Button mode="contained" buttonColor="#fbbf24" textColor="#1e293b" style={{ marginTop: 12 }}>
-                                Upgrade Now
-                            </Button>
-                        </LinearGradient>
+                        {/* Premium Status or Upgrade Card */}
+                        {isPremium ? (
+                            <LinearGradient colors={['#0f172a', '#1e293b']} style={[styles.promoCard, { borderWidth: 1, borderColor: '#fbbf24' }]}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8, gap: 12 }}>
+                                    <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(251, 191, 36, 0.1)', justifyContent: 'center', alignItems: 'center' }}>
+                                        <MaterialCommunityIcons name="crown" size={28} color="#fbbf24" />
+                                    </View>
+                                    <View>
+                                        <Text style={[styles.promoTitle, { marginBottom: 0, color: '#fbbf24' }]}>Premium Member</Text>
+                                        <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 12 }}>Plan Active • Yearly</Text>
+                                    </View>
+                                </View>
+                                <Text style={styles.promoText}>
+                                    You are enjoying 0% commission, verified badge, and priority support.
+                                </Text>
+                            </LinearGradient>
+                        ) : (
+                            <LinearGradient colors={['#1e293b', '#334155']} style={styles.promoCard}>
+                                <MaterialCommunityIcons name="crown" size={32} color="#fbbf24" />
+                                <Text style={styles.promoTitle}>Go Premium</Text>
+                                <Text style={styles.promoText}>Get more visibility and 0% commission on your first 10 jobs.</Text>
+                                <Button
+                                    mode="contained"
+                                    buttonColor="#fbbf24"
+                                    textColor="#1e293b"
+                                    style={{ marginTop: 12 }}
+                                    onPress={() => setShowPremiumModal(true)}
+                                >
+                                    Upgrade Now
+                                </Button>
+                            </LinearGradient>
+                        )}
                     </View>
                 </View>
+
             </ScrollView>
+
+            {/* Premium Upgrade Modal - Moved outside ScrollView */}
+            <Modal visible={showPremiumModal} transparent animationType="fade" onRequestClose={() => setShowPremiumModal(false)}>
+                <View style={styles.modalOverlay}>
+                    <View style={styles.premiumModalContainer}>
+                        <LinearGradient colors={['#1e293b', '#0f172a']} style={styles.premiumHeader}>
+                            <MaterialCommunityIcons name="crown" size={48} color="#fbbf24" />
+                            <View style={{ flex: 1, marginLeft: 16 }}>
+                                <Text style={styles.premiumHeaderTitle}>Upgrade to Premium</Text>
+                                <Text style={styles.premiumHeaderSub}>Unlock exclusive benefits & more earnings</Text>
+                            </View>
+                            <IconButton icon="close" iconColor="white" style={styles.closeButton} onPress={() => setShowPremiumModal(false)} />
+                        </LinearGradient>
+
+                        <View style={styles.premiumBody}>
+                            <View style={styles.benefitRow}>
+                                <MaterialCommunityIcons name="check-circle" size={24} color="#10b981" />
+                                <Text style={styles.benefitText}>0% Commission on first 10 jobs</Text>
+                            </View>
+                            <View style={styles.benefitRow}>
+                                <MaterialCommunityIcons name="check-circle" size={24} color="#10b981" />
+                                <Text style={styles.benefitText}>Priority Support</Text>
+                            </View>
+                            <View style={styles.benefitRow}>
+                                <MaterialCommunityIcons name="check-circle" size={24} color="#10b981" />
+                                <Text style={styles.benefitText}>Verified Badge on Profile</Text>
+                            </View>
+
+                            <Text style={styles.planLabel}>Choose Plan</Text>
+                            <View style={styles.planContainer}>
+                                <TouchableOpacity
+                                    style={[styles.planCard, premiumPlanning === 'monthly' && styles.planSelected]}
+                                    onPress={() => setPremiumPlanning('monthly')}
+                                >
+                                    <Text style={styles.planTitle}>Monthly</Text>
+                                    <Text style={styles.planPrice}>₹999</Text>
+                                    <Text style={styles.planSub}>/month</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    style={[styles.planCard, premiumPlanning === 'yearly' && styles.planSelected]}
+                                    onPress={() => setPremiumPlanning('yearly')}
+                                >
+                                    <View style={styles.savingBadge}><Text style={styles.savingText}>SAVE 20%</Text></View>
+                                    <Text style={styles.planTitle}>Yearly</Text>
+                                    <Text style={styles.planPrice}>₹9,999</Text>
+                                    <Text style={styles.planSub}>/year</Text>
+                                </TouchableOpacity>
+                            </View>
+                        </View>
+
+                        <View style={styles.premiumFooter}>
+                            <Button
+                                mode="contained"
+                                buttonColor="#fbbf24"
+                                textColor="#1e293b"
+                                style={styles.upgradeBtn}
+                                loading={processingUpgrade}
+                                onPress={() => {
+                                    setProcessingUpgrade(true);
+                                    setTimeout(() => {
+                                        setProcessingUpgrade(false);
+                                        setIsPremium(true); // Activate Premium
+                                        setShowPremiumModal(false);
+                                        // Update user logic here (mock)
+                                        if (Platform.OS === 'web') alert('Welcome to Premium! Your benefits are active.');
+                                        else console.log("Premium Active");
+                                    }, 2000);
+                                }}
+                            >
+                                Pay & Upgrade
+                            </Button>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
         </WebLayout>
     );
 }
@@ -512,6 +786,115 @@ const styles = StyleSheet.create({
         fontSize: 15,
         fontWeight: '600',
         color: '#334155',
+    },
+    // Premium Modal
+    modalOverlay: {
+        flex: 1,
+        backgroundColor: 'rgba(0,0,0,0.7)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        zIndex: 9999, // Ensure it sits on top
+    },
+    premiumModalContainer: {
+        width: 500,
+        backgroundColor: 'white',
+        borderRadius: 16,
+        overflow: 'hidden',
+        maxHeight: '90%',
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.3,
+        shadowRadius: 10,
+        elevation: 10,
+    },
+    premiumHeader: {
+        padding: 24,
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    premiumHeaderTitle: {
+        fontSize: 24,
+        fontWeight: 'bold',
+        color: '#fbbf24',
+    },
+    premiumHeaderSub: {
+        color: 'rgba(255,255,255,0.8)',
+    },
+    closeButton: {
+        margin: 0,
+    },
+    premiumBody: {
+        padding: 24,
+    },
+    benefitRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        marginBottom: 16,
+    },
+    benefitText: {
+        fontSize: 16,
+        color: '#334155',
+    },
+    planLabel: {
+        fontSize: 18,
+        fontWeight: 'bold',
+        color: '#1e293b',
+        marginTop: 16,
+        marginBottom: 16,
+    },
+    planContainer: {
+        flexDirection: 'row',
+        gap: 16,
+    },
+    planCard: {
+        flex: 1,
+        borderWidth: 2,
+        borderColor: '#e2e8f0',
+        borderRadius: 12,
+        padding: 16,
+        alignItems: 'center',
+        position: 'relative',
+    },
+    planSelected: {
+        borderColor: '#fbbf24',
+        backgroundColor: '#fffbeb',
+    },
+    planTitle: {
+        fontSize: 16,
+        fontWeight: 'bold',
+        color: '#64748b',
+        marginBottom: 4,
+    },
+    planPrice: {
+        fontSize: 24,
+        fontWeight: 'bold',
+        color: '#1e293b',
+    },
+    planSub: {
+        fontSize: 12,
+        color: '#94a3b8',
+    },
+    savingBadge: {
+        position: 'absolute',
+        top: -10,
+        backgroundColor: '#10b981',
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+        borderRadius: 10,
+    },
+    savingText: {
+        color: 'white',
+        fontSize: 10,
+        fontWeight: 'bold',
+    },
+    premiumFooter: {
+        padding: 24,
+        borderTopWidth: 1,
+        borderTopColor: '#e2e8f0',
+    },
+    upgradeBtn: {
+        paddingVertical: 6,
     },
     promoCard: {
         borderRadius: 16,

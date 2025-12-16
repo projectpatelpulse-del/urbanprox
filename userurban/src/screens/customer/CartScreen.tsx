@@ -9,7 +9,24 @@ import { AppButton } from '../../components/ui/AppButton';
 
 export const CartScreen = ({ navigation }: any) => {
     const { colors } = useTheme();
-    const { items, removeFromCart, updateQuantity, cartTotal, clearCart } = useCart();
+    const { items, removeFromCart, updateQuantity, cartTotal, clearCart, scheduleAutoClear, cancelAutoClear } = useCart();
+
+    React.useEffect(() => {
+        const unsubscribeFocus = navigation.addListener('focus', () => {
+            cancelAutoClear();
+        });
+
+        const unsubscribeBlur = navigation.addListener('blur', () => {
+            if (items.length > 0) {
+                scheduleAutoClear();
+            }
+        });
+
+        return () => {
+            unsubscribeFocus();
+            unsubscribeBlur();
+        };
+    }, [navigation, items.length, scheduleAutoClear, cancelAutoClear]);
 
     const handleCheckout = () => {
         navigation.navigate('CheckoutScreen');

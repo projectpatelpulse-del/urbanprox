@@ -39,16 +39,27 @@ class SocketService {
             this.disconnect();
         }
 
-        // Replace with your actual socket server URL
-        const SOCKET_URL = process.env.EXPO_PUBLIC_API_URL || (
-            __DEV__
-                ? Platform.OS === 'web'
-                    ? 'http://localhost:3000'
-                    : 'http://192.168.1.48:3000'
-                : 'https://your-production-url.com'
-        );
+        console.log('🔌 User SocketService: Connecting...', { userId, hasToken: !!token });
 
-        this.socket = io(SOCKET_URL, {
+        // Socket server URL
+        // Socket server URL
+        let socketUrl = Platform.OS === 'web'
+            ? 'http://localhost:3000'  // Local dev for web
+            : 'http://192.168.1.38:3000';
+
+        // Use environment variable if available (Production/Vercel)
+        if (Platform.OS === 'web' && typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_URL) {
+            socketUrl = process.env.EXPO_PUBLIC_API_URL;
+        }
+
+        // Remove /api suffix if present for socket connection
+        if (socketUrl.endsWith('/api')) {
+            socketUrl = socketUrl.slice(0, -4);
+        }
+
+        console.log('🔌 Socket URL:', socketUrl);
+
+        this.socket = io(socketUrl, {
             auth: {
                 token,
                 userId,
@@ -63,7 +74,7 @@ class SocketService {
         if (!this.socket) return;
 
         this.socket.on('connect', () => {
-            console.log('✅ Socket connected');
+            console.log('✅ User Socket connected! Joining room: user_' + userId);
             this.isConnected = true;
             // Join user-specific room
             this.socket?.emit('join_room', `user_${userId}`);
@@ -71,7 +82,12 @@ class SocketService {
             this.socket?.emit('join_room', 'users');
         });
 
-        this.socket.on('disconnect', () => {
+        this.socket.on('connect_error', (error) => {
+            console.log('❌ User Socket connect error:', error.message);
+        });
+
+        this.socket.on('disconnect', (reason) => {
+            console.log('🔌 User Socket disconnected:', reason);
             this.isConnected = false;
         });
 
@@ -82,6 +98,22 @@ class SocketService {
             if (this.onNotification) {
                 this.onNotification('Booking Accepted', `Your booking for ${data.serviceName || 'service'} has been accepted!`, 'success');
             }
+            // 🔔 Simple Web Browser Notification with Sound
+            if (Platform.OS === 'web') {
+                try {
+                    const audio = new (window as any).Audio('/notification.mp3');
+                    audio.volume = 1.0;
+                    audio.play().catch(() => { });
+                } catch (e) { }
+
+                if ('Notification' in window && Notification.permission === 'granted') {
+                    new Notification('Vendor Found! 🎉', {
+                        body: `${data.vendorName || 'A vendor'} has accepted your booking!`,
+                        icon: '/assets/icon.png',
+                        requireInteraction: true
+                    });
+                }
+            }
         });
 
         this.socket.on('booking_rejected', (data: any) => {
@@ -90,6 +122,21 @@ class SocketService {
             if (this.onNotification) {
                 this.onNotification('Booking Rejected', `Your booking for ${data.serviceName || 'service'} was rejected.`, 'error');
             }
+            // 🔔 Simple Web Browser Notification with Sound
+            if (Platform.OS === 'web') {
+                try {
+                    const audio = new (window as any).Audio('/notification.mp3');
+                    audio.volume = 1.0;
+                    audio.play().catch(() => { });
+                } catch (e) { }
+
+                if ('Notification' in window && Notification.permission === 'granted') {
+                    new Notification('Looking for another vendor...', {
+                        body: `We're finding someone else for ${data.serviceName || 'your service'}`,
+                        icon: '/assets/icon.png'
+                    });
+                }
+            }
         });
 
         this.socket.on('booking_completed', (data: any) => {
@@ -97,6 +144,50 @@ class SocketService {
             this.playSound();
             if (this.onNotification) {
                 this.onNotification('Booking Completed', `Your service ${data.serviceName || ''} has been completed.`, 'success');
+            }
+        });
+
+        // 🔔 When vendor rejects and system is looking for next vendor
+        this.socket.on('vendor_approval_needed', (data: any) => {
+            console.log('🔄 Looking for next vendor:', data);
+            this.playSound();
+            if (this.onNotification) {
+                this.onNotification('Looking for Vendor', data.message || 'Finding another vendor for you...', 'info');
+            }
+            if (Platform.OS === 'web') {
+                try {
+                    const audio = new (window as any).Audio('/notification.mp3');
+                    audio.volume = 1.0;
+                    audio.play().catch(() => { });
+                } catch (e) { }
+                if ('Notification' in window && Notification.permission === 'granted') {
+                    new Notification('Finding Another Vendor 🔍', {
+                        body: data.message || 'Previous vendor unavailable. Finding another for you!',
+                        icon: '/assets/icon.png'
+                    });
+                }
+            }
+        });
+
+        // 🔔 When no vendors available
+        this.socket.on('no_vendor_available', (data: any) => {
+            console.log('❌ No vendors available:', data);
+            this.playSound();
+            if (this.onNotification) {
+                this.onNotification('No Vendors Available', data.message || 'Sorry, no vendors available right now.', 'error');
+            }
+            if (Platform.OS === 'web') {
+                try {
+                    const audio = new (window as any).Audio('/notification.mp3');
+                    audio.volume = 1.0;
+                    audio.play().catch(() => { });
+                } catch (e) { }
+                if ('Notification' in window && Notification.permission === 'granted') {
+                    new Notification('No Vendors Available 😔', {
+                        body: data.message || 'Sorry, no vendors available. Please try again later.',
+                        icon: '/assets/icon.png'
+                    });
+                }
             }
         });
 

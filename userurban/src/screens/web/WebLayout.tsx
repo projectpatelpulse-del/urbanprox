@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Platform, ScrollView, useWindowDimensions } from 'react-native';
 import { colors, spacing, typography, shadows, borderRadius, palette } from '../../theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
+import { requestFcmToken, onMessageListener } from '../../config/firebaseweb'; // Import Firebase Helpers
 import { api } from '../../services/api';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import SocketService from '../../services/SocketService';
@@ -76,6 +77,30 @@ export const WebLayout: React.FC<WebLayoutProps> = ({ children, onNavigate }) =>
                         const locText = profile.location.city || profile.location.area || 'Your Location';
                         setUserAddress(locText);
                         AsyncStorage.setItem('user_location', locText);
+                    }
+
+                    // 🔥 4. Setup Firebase Notifications (Web)
+                    if (Platform.OS === 'web') {
+                        try {
+                            const fcmToken = await requestFcmToken();
+                            if (fcmToken) {
+                                // Update backend with this token
+                                await api.updateProfile({ fcmToken });
+                                console.log('✅ FCM Token synced to backend');
+                            }
+                        } catch (err) {
+                            console.error('Failed to sync FCM token', err);
+                        }
+
+                        // Listen for foreground messages
+                        onMessageListener().then((payload: any) => {
+                            console.log('🔔 Foreground Notification:', payload);
+                            addNotification(payload.notification.title, payload.notification.body, 'info');
+                            // Show native browser notification if supported
+                            if (window.Notification && Notification.permission === "granted") {
+                                new Notification(payload.notification.title, { body: payload.notification.body });
+                            }
+                        });
                     }
                 }
             } else {

@@ -1,19 +1,24 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator, TextInput } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator, TextInput, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useCart } from '../../context/CartContext';
 import { useLocation } from '../../context/LocationContext';
-import { spacing, typography, shadows, borderRadius } from '../../theme/tokens';
+import { spacing, typography, shadows, borderRadius, colors } from '../../theme/tokens';
 import { AppButton } from '../../components/ui/AppButton';
 import { api } from '../../services/api';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Location from 'expo-location';
 
 export const CheckoutScreen = ({ navigation }: any) => {
     const { colors } = useTheme();
-    const { items: cartItems, cartTotal, clearCart } = useCart();
+    const { items: cartItems, cartTotal, clearCart, cancelAutoClear } = useCart();
     const { location, fullAddress } = useLocation();
+
+    useEffect(() => {
+        cancelAutoClear();
+    }, []);
 
     const [vendors, setVendors] = useState<any[]>([]);
     const [selectedVendor, setSelectedVendor] = useState<any>(null);
@@ -24,6 +29,18 @@ export const CheckoutScreen = ({ navigation }: any) => {
     const [availableSlots, setAvailableSlots] = useState<string[]>([]);
     const [address, setAddress] = useState<string>(fullAddress || '');
     const [bookingLoading, setBookingLoading] = useState(false);
+    const [fetchingLocation, setFetchingLocation] = useState(false);
+    const [coordinates, setCoordinates] = useState<{ latitude: number; longitude: number } | null>(null);
+    const [selectedPayment, setSelectedPayment] = useState<'cod' | 'online'>('cod');
+    const [showPaymentModal, setShowPaymentModal] = useState(false);
+    const [paymentProcessing, setPaymentProcessing] = useState(false);
+
+    // Payment Modal State
+    const [modalMethod, setModalMethod] = useState<'card' | 'upi' | 'netbanking'>('card');
+    const [cardDetails, setCardDetails] = useState({ number: '', expiry: '', cvv: '', name: '' });
+    const [selectedBank, setSelectedBank] = useState('');
+    const [isPaymentVerified, setIsPaymentVerified] = useState(false);
+    const [upiId, setUpiId] = useState('');
 
     // Generate next 7 days
     const getNextDays = () => {
@@ -174,15 +191,67 @@ export const CheckoutScreen = ({ navigation }: any) => {
         return availableSlots.includes(time);
     };
 
-    const handlePlaceOrder = async () => {
-        if (!selectedVendor || !selectedDate || !selectedTime) {
-            Alert.alert('Missing Information', 'Please select a professional, date, and time.');
-            return;
-        }
+    // 📍 Fetch current location using expo-location
+    const fetchCurrentLocation = async () => {
+        setFetchingLocation(true);
+        console.log('📍 Fetching location...');
 
+        try {
+            // Request permission
+            let { status } = await Location.requestForegroundPermissionsAsync();
+            if (status !== 'granted') {
+                Alert.alert('Permission Denied', 'Please enable location access to use this feature.');
+                setFetchingLocation(false);
+                return;
+            }
+
+            // Get current position
+            let location = await Location.getCurrentPositionAsync({
+                accuracy: Location.Accuracy.High,
+            });
+
+            const { latitude, longitude } = location.coords;
+            setCoordinates({ latitude, longitude });
+            console.log('📍 Got coordinates:', { latitude, longitude });
+
+            // Reverse geocode to get address
+            let addressResult = await Location.reverseGeocodeAsync({ latitude, longitude });
+            console.log('📍 Address result:', addressResult);
+
+            if (addressResult && addressResult.length > 0) {
+                const addr = addressResult[0];
+                const parts = [
+                    addr.name,
+                    addr.street,
+                    addr.district,
+                    addr.city,
+                    addr.region,
+                    addr.postalCode
+                ].filter(Boolean);
+                setAddress(parts.join(', '));
+                console.log('📍 Address set:', parts.join(', '));
+            }
+        } catch (error: any) {
+            console.error('📍 Location error:', error);
+            Alert.alert('Error', 'Could not get location. Please try again or enter address manually.');
+        } finally {
+            setFetchingLocation(false);
+        }
+    };
+
+    const performBooking = async () => {
         try {
             setBookingLoading(true);
             const bookingPromises = cartItems.map(item => {
+                // Calculate add-ons total
+                const addonsTotal = (item.addons || []).reduce((sum: number, addon: any) => sum + (Number(addon.price) || 0), 0);
+                const totalItemPrice = (item.price + addonsTotal) * (item.quantity || 1);
+
+                // Calculate total duration
+                const serviceDuration = Number((item as any).duration) || 60;
+                const addonsDuration = (item.addons || []).reduce((sum: number, addon: any) => sum + (Number(addon.duration) || 0), 0);
+                const totalDuration = serviceDuration + addonsDuration;
+
                 const bookingData = {
                     serviceId: item.id,
                     vendorId: selectedVendor._id,
@@ -192,11 +261,15 @@ export const CheckoutScreen = ({ navigation }: any) => {
                     scheduledDate: selectedDate,
                     scheduledTime: selectedTime,
                     location: {
-                        latitude: 0,
-                        longitude: 0,
+                        latitude: coordinates?.latitude || 0,
+                        longitude: coordinates?.longitude || 0,
                         address: address
                     },
-                    totalAmount: item.price * (item.quantity || 1)
+                    totalAmount: totalItemPrice,
+                    addons: item.addons || [],
+                    totalDuration: totalDuration,
+                    paymentMethod: selectedPayment,
+                    paymentStatus: selectedPayment === 'online' ? 'paid' : 'pending' // Mock payment success
                 };
                 return api.createBooking(bookingData);
             });
@@ -220,6 +293,27 @@ export const CheckoutScreen = ({ navigation }: any) => {
         } finally {
             setBookingLoading(false);
         }
+    };
+
+    const handlePlaceOrder = async () => {
+        if (!selectedVendor || !selectedDate || !selectedTime) {
+            Alert.alert('Missing Information', 'Please select a professional, date, and time.');
+            return;
+        }
+
+        // ✅ Address is required
+        if (!address || address.trim().length < 10) {
+            Alert.alert('Missing Address', 'Please enter a valid service address (minimum 10 characters).');
+            return;
+        }
+
+        if (selectedPayment === 'online' && !isPaymentVerified) {
+            Alert.alert('Payment Required', 'Please complete the online payment verification.');
+            setShowPaymentModal(true);
+            return;
+        }
+
+        performBooking();
     };
 
     return (
@@ -358,15 +452,98 @@ export const CheckoutScreen = ({ navigation }: any) => {
 
                 {/* Address */}
                 <View style={[styles.section, { backgroundColor: colors.surface }]}>
-                    <Text style={[styles.sectionTitle, { color: colors.text }]}>Service Address</Text>
+                    <View style={styles.addressHeader}>
+                        <Text style={[styles.sectionTitle, { color: colors.text }]}>Service Address <Text style={{ color: colors.error }}>*</Text></Text>
+                        <TouchableOpacity
+                            style={[styles.locationButton, { backgroundColor: colors.primary + '15' }]}
+                            onPress={fetchCurrentLocation}
+                            disabled={fetchingLocation}
+                        >
+                            {fetchingLocation ? (
+                                <ActivityIndicator size="small" color={colors.primary} />
+                            ) : (
+                                <>
+                                    <Ionicons name="locate" size={18} color={colors.primary} />
+                                    <Text style={[styles.locationButtonText, { color: colors.primary }]}>Use Current Location</Text>
+                                </>
+                            )}
+                        </TouchableOpacity>
+                    </View>
                     <TextInput
-                        style={[styles.addressInput, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                        style={[styles.addressInput, { color: colors.text, borderColor: address ? colors.border : colors.error, backgroundColor: colors.background }]}
                         value={address}
                         onChangeText={setAddress}
-                        placeholder="Enter your address"
+                        placeholder="Enter your complete address (required)"
                         placeholderTextColor={colors.textSecondary}
                         multiline
                     />
+                    {!address && (
+                        <Text style={[styles.errorText, { color: colors.error }]}>Address is required to confirm booking</Text>
+                    )}
+                </View>
+
+                {/* Payment Method */}
+                <View style={[styles.section, { backgroundColor: colors.surface }]}>
+                    <Text style={[styles.sectionTitle, { color: colors.text }]}>Payment Method</Text>
+
+                    <TouchableOpacity
+                        style={[
+                            styles.paymentOption,
+                            {
+                                borderColor: selectedPayment === 'cod' ? colors.primary : colors.border,
+                                backgroundColor: selectedPayment === 'cod' ? colors.primary + '10' : colors.background
+                            }
+                        ]}
+                        onPress={() => {
+                            setSelectedPayment('cod');
+                            setIsPaymentVerified(false);
+                        }}
+                    >
+                        <View style={styles.paymentIconContainer}>
+                            <Ionicons name="cash-outline" size={24} color={selectedPayment === 'cod' ? colors.primary : colors.text} />
+                        </View>
+                        <View style={styles.paymentInfo}>
+                            <Text style={[styles.paymentTitle, { color: colors.text }]}>Cash on Delivery</Text>
+                            <Text style={[styles.paymentSub, { color: colors.textSecondary }]}>Pay with cash after service</Text>
+                        </View>
+                        {selectedPayment === 'cod' && (
+                            <Ionicons name="radio-button-on" size={24} color={colors.primary} />
+                        )}
+                        {selectedPayment !== 'cod' && (
+                            <Ionicons name="radio-button-off" size={24} color={colors.textSecondary} />
+                        )}
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        style={[
+                            styles.paymentOption,
+                            {
+                                borderColor: selectedPayment === 'online' ? colors.primary : colors.border,
+                                backgroundColor: selectedPayment === 'online' ? colors.primary + '10' : colors.background,
+                                marginTop: 12
+                            }
+                        ]}
+                        onPress={() => {
+                            setSelectedPayment('online');
+                            // Only open modal if not already verified (or if user wants to change?)
+                            // For simplicity, always open if they tap card, but check verification status
+                            setShowPaymentModal(true);
+                        }}
+                    >
+                        <View style={styles.paymentIconContainer}>
+                            <Ionicons name="card-outline" size={24} color={selectedPayment === 'online' ? colors.primary : colors.text} />
+                        </View>
+                        <View style={styles.paymentInfo}>
+                            <Text style={[styles.paymentTitle, { color: colors.text }]}>Online Payment</Text>
+                            <Text style={[styles.paymentSub, { color: colors.textSecondary }]}>UPI, Card, Net Banking</Text>
+                        </View>
+                        {selectedPayment === 'online' && (
+                            <Ionicons name="radio-button-on" size={24} color={colors.primary} />
+                        )}
+                        {selectedPayment !== 'online' && (
+                            <Ionicons name="radio-button-off" size={24} color={colors.textSecondary} />
+                        )}
+                    </TouchableOpacity>
                 </View>
             </ScrollView>
 
@@ -375,9 +552,194 @@ export const CheckoutScreen = ({ navigation }: any) => {
                     title={bookingLoading ? "Processing..." : "Confirm Booking"}
                     onPress={handlePlaceOrder}
                     disabled={bookingLoading || !selectedVendor || !selectedDate || !selectedTime}
-                    style={styles.placeOrderButton}
                 />
             </View>
+
+            {/* Simulated Payment Gateway Modal */}
+            <Modal
+                visible={showPaymentModal}
+                transparent={true}
+                animationType="slide"
+                onRequestClose={() => !paymentProcessing && setShowPaymentModal(false)}
+            >
+                <View style={styles.modalOverlay}>
+                    <View style={styles.paymentModalContainer}>
+                        {/* Header */}
+                        <View style={styles.paymentHeader}>
+                            <View>
+                                <Text style={styles.paymentHeaderTitle}>UrbanProx Payments</Text>
+                                <Text style={styles.paymentHeaderSub}>Trusted by Razorpay</Text>
+                            </View>
+                            <View style={styles.amountBadge}>
+                                <Text style={styles.amountText}>₹{cartTotal.toFixed(2)}</Text>
+                            </View>
+                        </View>
+
+                        {/* Body */}
+                        <ScrollView style={styles.paymentBody}>
+                            <Text style={styles.paymentLabel}>Payment Options</Text>
+
+                            {/* Card Option */}
+                            <TouchableOpacity
+                                style={[styles.paymentMethodRow, modalMethod === 'card' && styles.paymentMethodRowSelected]}
+                                onPress={() => setModalMethod('card')}
+                            >
+                                <View style={modalMethod === 'card' ? styles.radioSelected : styles.radioUnselected} />
+                                <Ionicons name="card-outline" size={24} color={modalMethod === 'card' ? colors.primary : colors.textSecondary} style={{ marginRight: 12 }} />
+                                <View style={{ flex: 1 }}>
+                                    <Text style={[styles.methodTitle, modalMethod === 'card' && { color: colors.primary }]}>Credit / Debit Card</Text>
+                                    <Text style={styles.methodSub}>Visa, Mastercard, Rupay</Text>
+                                </View>
+                            </TouchableOpacity>
+
+                            {/* Card Form */}
+                            {modalMethod === 'card' && (
+                                <View style={styles.cardForm}>
+                                    <TextInput
+                                        style={styles.cardInput}
+                                        placeholder="Card Number"
+                                        placeholderTextColor="#94a3b8"
+                                        keyboardType="numeric"
+                                        maxLength={19}
+                                        value={cardDetails.number}
+                                        onChangeText={(text) => setCardDetails({ ...cardDetails, number: text })}
+                                    />
+                                    <View style={{ flexDirection: 'row', gap: 12 }}>
+                                        <TextInput
+                                            style={[styles.cardInput, { flex: 1 }]}
+                                            placeholder="MM/YY"
+                                            placeholderTextColor="#94a3b8"
+                                            maxLength={5}
+                                            value={cardDetails.expiry}
+                                            onChangeText={(text) => setCardDetails({ ...cardDetails, expiry: text })}
+                                        />
+                                        <TextInput
+                                            style={[styles.cardInput, { flex: 1 }]}
+                                            placeholder="CVV"
+                                            placeholderTextColor="#94a3b8"
+                                            keyboardType="numeric"
+                                            secureTextEntry
+                                            maxLength={3}
+                                            value={cardDetails.cvv}
+                                            onChangeText={(text) => setCardDetails({ ...cardDetails, cvv: text })}
+                                        />
+                                    </View>
+                                    <View style={styles.saveCardRow}>
+                                        <Ionicons name="checkbox" size={20} color={colors.primary} />
+                                        <Text style={styles.saveCardText}>Securely save card for future</Text>
+                                    </View>
+                                </View>
+                            )}
+
+                            {/* UPI Option */}
+                            <TouchableOpacity
+                                style={[styles.paymentMethodRow, modalMethod === 'upi' && styles.paymentMethodRowSelected]}
+                                onPress={() => setModalMethod('upi')}
+                            >
+                                <View style={modalMethod === 'upi' ? styles.radioSelected : styles.radioUnselected} />
+                                <Ionicons name="qr-code-outline" size={24} color={modalMethod === 'upi' ? colors.primary : colors.textSecondary} style={{ marginRight: 12 }} />
+                                <View style={{ flex: 1 }}>
+                                    <Text style={[styles.methodTitle, modalMethod === 'upi' && { color: colors.primary }]}>UPI / QR Code</Text>
+                                    <Text style={styles.methodSub}>GPay, PhonePe, Paytm</Text>
+                                </View>
+                            </TouchableOpacity>
+
+                            {/* UPI Form */}
+                            {modalMethod === 'upi' && (
+                                <View style={styles.cardForm}>
+                                    <TextInput
+                                        style={styles.cardInput}
+                                        placeholder="Enter UPI ID (e.g. user@bank)"
+                                        placeholderTextColor="#94a3b8"
+                                        autoCapitalize="none"
+                                        value={upiId}
+                                        onChangeText={setUpiId}
+                                    />
+                                    <TouchableOpacity style={styles.verifyButton}>
+                                        <Text style={styles.verifyButtonText}>Verify VPA</Text>
+                                    </TouchableOpacity>
+                                </View>
+                            )}
+
+                            {/* Net Banking Option */}
+                            <TouchableOpacity
+                                style={[styles.paymentMethodRow, modalMethod === 'netbanking' && styles.paymentMethodRowSelected]}
+                                onPress={() => setModalMethod('netbanking')}
+                            >
+                                <View style={modalMethod === 'netbanking' ? styles.radioSelected : styles.radioUnselected} />
+                                <Ionicons name="business-outline" size={24} color={modalMethod === 'netbanking' ? colors.primary : colors.textSecondary} style={{ marginRight: 12 }} />
+                                <View style={{ flex: 1 }}>
+                                    <Text style={[styles.methodTitle, modalMethod === 'netbanking' && { color: colors.primary }]}>Net Banking</Text>
+                                    <Text style={styles.methodSub}>All Indian Banks</Text>
+                                </View>
+                            </TouchableOpacity>
+
+                            {/* Net Banking List (Mock) */}
+                            {modalMethod === 'netbanking' && (
+                                <View style={styles.bankGrid}>
+                                    {['SBI', 'HDFC', 'ICICI', 'Axis'].map(bank => (
+                                        <TouchableOpacity
+                                            key={bank}
+                                            style={[styles.bankItem, selectedBank === bank && { borderColor: colors.primary, backgroundColor: '#eff6ff' }]}
+                                            onPress={() => setSelectedBank(bank)}
+                                        >
+                                            <View style={styles.bankIcon}>
+                                                <Text style={styles.bankInitial}>{bank[0]}</Text>
+                                            </View>
+                                            <Text style={styles.bankName}>{bank}</Text>
+                                        </TouchableOpacity>
+                                    ))}
+                                </View>
+                            )}
+
+                        </ScrollView>
+
+                        {/* Footer */}
+                        <View style={styles.paymentFooter}>
+                            <TouchableOpacity
+                                style={[styles.payNowButton, paymentProcessing && { opacity: 0.7 }]}
+                                onPress={() => {
+                                    // Validation
+                                    if (modalMethod === 'card') {
+                                        if (cardDetails.number.length < 10) { Alert.alert('Invalid Card', 'Please enter a valid card number'); return; }
+                                        if (cardDetails.expiry.length < 4) { Alert.alert('Invalid Expiry', 'Please enter MM/YY'); return; }
+                                        if (cardDetails.cvv.length < 3) { Alert.alert('Invalid CVV', 'Please enter CVV'); return; }
+                                    }
+                                    if (modalMethod === 'upi') {
+                                        if (upiId.length < 3 || !upiId.includes('@')) { Alert.alert('Invalid UPI', 'Please enter a valid UPI ID'); return; }
+                                    }
+                                    if (modalMethod === 'netbanking') {
+                                        if (!selectedBank) { Alert.alert('Select Bank', 'Please select a bank'); return; }
+                                    }
+
+                                    setPaymentProcessing(true);
+                                    // Simulate network delay
+                                    setTimeout(() => {
+                                        setPaymentProcessing(false);
+                                        setIsPaymentVerified(true);
+                                        setShowPaymentModal(false);
+                                        Alert.alert('Payment Done', 'Payment Done for Demo!');
+                                    }, 2000);
+                                }}
+                                disabled={paymentProcessing}
+                            >
+                                {paymentProcessing ? (
+                                    <ActivityIndicator color="white" />
+                                ) : (
+                                    <Text style={styles.payNowText}>Pay ₹{cartTotal.toFixed(2)}</Text>
+                                )}
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={styles.cancelPaymentButton}
+                                onPress={() => !paymentProcessing && setShowPaymentModal(false)}
+                                disabled={paymentProcessing}
+                            >
+                                <Text style={styles.cancelPaymentText}>Cancel Payment</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
         </SafeAreaView>
     );
 };
@@ -530,6 +892,28 @@ const styles = StyleSheet.create({
         textAlignVertical: 'top',
         ...typography.body,
     },
+    addressHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: spacing.s,
+    },
+    locationButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: spacing.xs,
+        paddingHorizontal: spacing.s,
+        borderRadius: borderRadius.m,
+    },
+    locationButtonText: {
+        ...typography.caption,
+        marginLeft: spacing.xs,
+        fontWeight: '600',
+    },
+    errorText: {
+        ...typography.caption,
+        marginTop: spacing.xs,
+    },
     emptyText: {
         ...typography.body,
         textAlign: 'center',
@@ -542,5 +926,216 @@ const styles = StyleSheet.create({
     },
     placeOrderButton: {
         width: '100%',
+    },
+    paymentOption: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        padding: spacing.m,
+        borderRadius: borderRadius.m,
+        borderWidth: 2,
+    },
+    paymentIconContainer: {
+        marginRight: spacing.m,
+    },
+    paymentInfo: {
+        flex: 1,
+    },
+    paymentTitle: {
+        ...typography.bodyBold,
+        marginBottom: 2,
+    },
+    paymentSub: {
+        ...typography.caption,
+        color: colors.textSecondary,
+    },
+    // Modal Styles
+    modalOverlay: {
+        flex: 1,
+        backgroundColor: 'rgba(0,0,0,0.6)',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    paymentModalContainer: {
+        width: '90%',
+        backgroundColor: 'white',
+        borderRadius: 8,
+        overflow: 'hidden',
+        ...shadows.medium,
+    },
+    paymentHeader: {
+        backgroundColor: '#1e3a8a', // Dark blue like generic gateway
+        padding: spacing.m,
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+    },
+    paymentHeaderTitle: {
+        color: 'white',
+        fontWeight: 'bold',
+        fontSize: 18,
+    },
+    paymentHeaderSub: {
+        color: 'rgba(255,255,255,0.7)',
+        fontSize: 12,
+    },
+    amountBadge: {
+        backgroundColor: 'rgba(255,255,255,0.2)',
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 4,
+    },
+    amountText: {
+        color: 'white',
+        fontWeight: 'bold',
+    },
+    paymentBody: {
+        padding: spacing.l,
+    },
+    paymentLabel: {
+        color: colors.textSecondary,
+        fontSize: 12,
+        marginBottom: spacing.m,
+        textTransform: 'uppercase',
+        fontWeight: '600',
+    },
+    paymentMethodRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: spacing.xs,
+        padding: spacing.m,
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: '#e2e8f0',
+        backgroundColor: '#fff',
+    },
+    paymentMethodRowSelected: {
+        borderColor: colors.primary,
+        backgroundColor: '#eff6ff',
+    },
+    radioSelected: {
+        width: 18,
+        height: 18,
+        borderRadius: 9,
+        borderWidth: 5,
+        borderColor: colors.primary,
+        marginRight: 12,
+    },
+    radioUnselected: {
+        width: 18,
+        height: 18,
+        borderRadius: 9,
+        borderWidth: 2,
+        borderColor: colors.textSecondary,
+        marginRight: 12,
+    },
+    methodTitle: {
+        ...typography.bodyBold,
+        color: '#1e293b',
+    },
+    methodSub: {
+        fontSize: 11,
+        color: '#64748b',
+    },
+    cardForm: {
+        marginBottom: spacing.m,
+        paddingHorizontal: spacing.s,
+        gap: 12,
+        backgroundColor: '#f8fafc',
+        padding: spacing.m,
+        borderRadius: 8,
+    },
+    cardInput: {
+        borderWidth: 1,
+        borderColor: '#cbd5e1',
+        borderRadius: 4,
+        padding: 12,
+        backgroundColor: '#fff',
+        fontSize: 14,
+        color: '#334155',
+    },
+    saveCardRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginTop: 4,
+        gap: 8,
+    },
+    saveCardText: {
+        fontSize: 12,
+        color: colors.textSecondary,
+    },
+    verifyButton: {
+        backgroundColor: colors.primary,
+        padding: 8,
+        borderRadius: 4,
+        alignSelf: 'flex-start',
+    },
+    verifyButtonText: {
+        color: 'white',
+        fontSize: 12,
+        fontWeight: 'bold',
+    },
+    bankGrid: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 12,
+        padding: spacing.s,
+        backgroundColor: '#f8fafc',
+        marginBottom: spacing.m,
+        borderRadius: 8,
+    },
+    bankItem: {
+        width: '45%',
+        flexDirection: 'row',
+        alignItems: 'center',
+        padding: 8,
+        backgroundColor: 'white',
+        borderRadius: 4,
+        borderWidth: 1,
+        borderColor: '#e2e8f0',
+    },
+    bankIcon: {
+        width: 24,
+        height: 24,
+        backgroundColor: '#e2e8f0',
+        borderRadius: 12,
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginRight: 8,
+    },
+    bankInitial: {
+        fontSize: 10,
+        fontWeight: 'bold',
+        color: '#475569',
+    },
+    bankName: {
+        fontSize: 12,
+        color: '#334155',
+        fontWeight: '600',
+    },
+    paymentFooter: {
+        padding: spacing.m,
+        borderTopWidth: 1,
+        borderTopColor: '#e2e8f0',
+        backgroundColor: '#f8fafc',
+        gap: 8,
+    },
+    payNowButton: {
+        backgroundColor: '#10b981', // Green for success/pay
+        paddingVertical: 12,
+        borderRadius: 4,
+        alignItems: 'center',
+    },
+    payNowText: {
+        color: 'white',
+        fontWeight: 'bold',
+        fontSize: 16,
+    },
+    cancelPaymentButton: {
+        paddingVertical: 8,
+        alignItems: 'center',
+    },
+    cancelPaymentText: {
+        color: '#64748b',
+        fontSize: 14,
     },
 });

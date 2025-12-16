@@ -21,6 +21,8 @@ interface CartContextType {
     clearCart: () => void;
     cartTotal: number;
     cartCount: number;
+    scheduleAutoClear: () => void;
+    cancelAutoClear: () => void;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
@@ -130,7 +132,31 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
         }
     };
 
-    const cartTotal = items.reduce((total, item) => total + item.price * item.quantity, 0);
+    const clearTimerRef = React.useRef<NodeJS.Timeout | null>(null);
+
+    const scheduleAutoClear = () => {
+        // Auto-clear disabled by request
+        // if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
+        // console.log('⏳ Cart auto-clear scheduled in 5 seconds...');
+        // const timer = setTimeout(() => {
+        //     console.log('🧹 Auto-clearing cart now');
+        //     clearCart();
+        // }, 5000); // 5 seconds
+        // clearTimerRef.current = timer;
+    };
+
+    const cancelAutoClear = () => {
+        if (clearTimerRef.current) {
+            console.log('🛑 Cart auto-clear cancelled');
+            clearTimeout(clearTimerRef.current);
+            clearTimerRef.current = null;
+        }
+    };
+
+    const cartTotal = items.reduce((total, item) => {
+        const addonsTotal = (item.addons || []).reduce((sum, addon) => sum + (Number(addon.price) || 0), 0);
+        return total + (item.price + addonsTotal) * item.quantity;
+    }, 0);
     const cartCount = items.reduce((count, item) => count + item.quantity, 0);
 
     return (
@@ -142,6 +168,8 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
                 updateQuantity,
                 updateItemVendor,
                 clearCart,
+                scheduleAutoClear,
+                cancelAutoClear,
                 cartTotal,
                 cartCount,
             }}

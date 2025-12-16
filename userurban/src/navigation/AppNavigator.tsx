@@ -41,6 +41,8 @@ import { WebCheckout } from '../screens/web/WebCheckout';
 import { WebProfile } from '../screens/web/WebProfile';
 import { WebMultiServiceBooking } from '../screens/web/WebMultiServiceBooking';
 import { WebStaticPage } from '../screens/web/WebStaticPage';
+import { WebLayout } from '../screens/web/WebLayout';
+import { WebBookingDetail } from '../screens/web/WebBookingDetail';
 
 import { useTheme } from '../context/ThemeContext';
 import { checkAuth } from '../services/api';
@@ -136,19 +138,62 @@ const MobileNavigator = () => {
     );
 };
 
-// Web Navigator
+// Web Navigator with Browser History Support
 const WebNavigator = () => {
     const [currentRoute, setCurrentRoute] = useState<{ name: string; params: any }>({ name: 'home', params: {} });
+
+    // Handle browser back/forward buttons
+    React.useEffect(() => {
+        if (typeof window === 'undefined') return;
+
+        // Check URL on load
+        const path = window.location.pathname.replace('/', '') || 'home';
+        const validRoutes = ['home', 'category', 'multi-service-booking', 'service-details', 'cart', 'checkout', 'bookings', 'profile', 'login', 'static'];
+        if (validRoutes.includes(path)) {
+            setCurrentRoute({ name: path, params: {} });
+        }
+
+        // Listen for browser back/forward
+        const handlePopState = (event: PopStateEvent) => {
+            const state = event.state;
+            if (state && state.route) {
+                setCurrentRoute({ name: state.route, params: state.params || {} });
+            } else {
+                // Default to home if no state
+                setCurrentRoute({ name: 'home', params: {} });
+            }
+        };
+
+        window.addEventListener('popstate', handlePopState);
+
+        // Push initial state if not already in history
+        if (!window.history.state?.route) {
+            window.history.replaceState({ route: 'home', params: {} }, '', '/');
+        }
+
+        return () => {
+            window.removeEventListener('popstate', handlePopState);
+        };
+    }, []);
 
     React.useEffect(() => {
         checkAuth();
     }, []);
 
     const navigate = (name: string, params: any = {}) => {
-        setCurrentRoute({ name, params });
+        // Update browser history
         if (typeof window !== 'undefined') {
+            // Don't push duplicate states
+            if (window.history.state?.route !== name) {
+                window.history.pushState(
+                    { route: name, params },
+                    '',
+                    name === 'home' ? '/' : `/${name}`
+                );
+            }
             window.scrollTo(0, 0);
         }
+        setCurrentRoute({ name, params });
     };
 
     if (currentRoute.name === 'category') return <WebCategory onNavigate={navigate} params={currentRoute.params} />;
@@ -159,6 +204,15 @@ const WebNavigator = () => {
     if (currentRoute.name === 'bookings') return <WebBookings onNavigate={navigate} />;
     if (currentRoute.name === 'profile') return <WebProfile onNavigate={navigate} />;
     if (currentRoute.name === 'login') return <WebLogin onNavigate={navigate} />;
+    if (currentRoute.name === 'track-job') return (
+        <WebLayout onNavigate={navigate}>
+            <TrackJobScreen
+                navigation={{ goBack: () => navigate('bookings') }}
+                route={{ params: currentRoute.params }}
+            />
+        </WebLayout>
+    );
+    if (currentRoute.name === 'booking-detail') return <WebBookingDetail onNavigate={navigate} params={currentRoute.params} />;
     if (currentRoute.name === 'static') return <WebStaticPage onNavigate={navigate} page={currentRoute.params.page} />;
 
     return <WebHome onNavigate={navigate} />;

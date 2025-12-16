@@ -20,13 +20,15 @@ import { PayoutManagement } from '../screens/finance/PayoutManagement';
 import { NotificationManagement } from '../screens/content/NotificationManagement';
 import { TestimonialManagement } from '../screens/content/TestimonialManagement';
 import { CountryCodeManagement } from '../screens/content/CountryCodeManagement';
+import { WebContentManager } from '../screens/content/WebContentManager';
+import { AdminManagement } from '../screens/admin/AdminManagement';
 import { BottomTabNavigator } from './BottomTabNavigator';
 import { ActivityIndicator, View, Platform } from 'react-native';
 
 const Stack = createStackNavigator();
 
 export const AppNavigator = () => {
-    const { admin, loading } = useAuth();
+    const { admin, loading, logout } = useAuth();
     const [currentScreen, setCurrentScreen] = useState('dashboard');
 
     if (loading) {
@@ -40,7 +42,13 @@ export const AppNavigator = () => {
     // For web, use custom navigation
     if (Platform.OS === 'web' && admin) {
         const renderScreen = () => {
-            const props = { onNavigate: setCurrentScreen };
+            const props = {
+                onNavigate: setCurrentScreen,
+                onLogout: logout,
+                adminName: admin?.name || 'Admin',
+                currentPage: currentScreen,
+                logout: logout // Just in case, but onLogout is the standard
+            };
 
             switch (currentScreen) {
                 case 'users':
@@ -75,6 +83,10 @@ export const AppNavigator = () => {
                     return <TestimonialManagement {...props} />;
                 case 'country-codes':
                     return <CountryCodeManagement {...props} />;
+                case 'web-content':
+                    return <WebContentManager {...props} />;
+                case 'admins':
+                    return <AdminManagement {...props} />;
                 default:
                     return <EnhancedDashboard {...props} />;
             }

@@ -5,7 +5,21 @@ import { colors, spacing, typography, borderRadius, shadows } from '../../theme/
 import { useCart } from '../../context/CartContext';
 
 export const WebCart = ({ onNavigate, params }: { onNavigate: (route: string, params?: any) => void, params?: any }) => {
-    const { items, removeFromCart, cartTotal } = useCart();
+    const { items, removeFromCart, cartTotal, scheduleAutoClear, cancelAutoClear } = useCart();
+
+    React.useEffect(() => {
+        // Cancel any pending clear when user enters cart
+        cancelAutoClear();
+
+        // Schedule clear when user leaves cart
+        // (If they go to checkout, checkout page will cancel this)
+        return () => {
+            // Only schedule if we have items
+            if (items.length > 0) {
+                scheduleAutoClear();
+            }
+        };
+    }, [items.length]); // Re-run if items change (to capture fresh length on unmount)
 
     const calculateItemTotal = (item: any) => {
         const servicePrice = item.price || 0;
@@ -85,20 +99,17 @@ export const WebCart = ({ onNavigate, params }: { onNavigate: (route: string, pa
                             <Text style={styles.summaryLabel}>Subtotal</Text>
                             <Text style={styles.summaryValue}>₹{cartTotal.toFixed(2)}</Text>
                         </View>
-                        <View style={styles.summaryRow}>
-                            <Text style={styles.summaryLabel}>Taxes</Text>
-                            <Text style={styles.summaryValue}>₹{(cartTotal * 0.1).toFixed(2)}</Text>
-                        </View>
+                        {/* Tax Removed as per request */}
                         <View style={styles.divider} />
                         <View style={styles.summaryRow}>
                             <Text style={styles.totalLabel}>Total</Text>
-                            <Text style={styles.totalValue}>₹{(cartTotal * 1.1).toFixed(2)}</Text>
+                            <Text style={styles.totalValue}>₹{cartTotal.toFixed(2)}</Text>
                         </View>
 
                         <TouchableOpacity
                             style={[styles.checkoutButton, items.length === 0 && styles.disabledButton]}
                             disabled={items.length === 0}
-                            onPress={() => onNavigate('checkout', { total: cartTotal * 1.1 })}
+                            onPress={() => onNavigate('checkout', { total: cartTotal })}
                         >
                             <Text style={styles.checkoutButtonText}>Proceed to Checkout</Text>
                         </TouchableOpacity>

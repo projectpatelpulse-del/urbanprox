@@ -54,13 +54,17 @@ class SocketService {
     }
 
     // Replace with your actual socket server URL
+    // Define local IP consistent with API service
+    const LOCAL_IP = '192.168.1.38';
+
+    // Replace with your actual socket server URL
     const socketUrl =
       typeof process !== 'undefined' && process.env.EXPO_PUBLIC_API_URL
         ? process.env.EXPO_PUBLIC_API_URL
         : __DEV__
           ? Platform.OS === 'web'
             ? 'http://localhost:3000'
-            : 'https://urbanproxbackend.onrender.com'
+            : `http://${LOCAL_IP}:3000`
           : 'https://urbanproxbackend.onrender.com';
 
     // Remove /api suffix if present for socket connection
@@ -120,6 +124,17 @@ class SocketService {
 
       store.dispatch(showBookingRequest(request));
       this.playSound();
+
+      // 🔔 Web Browser Notification with Sound
+      if (Platform.OS === 'web') {
+        import('./WebNotificationService').then(({ WebNotificationService }) => {
+          WebNotificationService.show(
+            'New Booking Request! 🎉',
+            `${request.serviceName} from ${request.customerName} - ₹${request.totalAmount}`,
+            { playSound: true }
+          );
+        });
+      }
 
       // Add notification
       const notification: AppNotification = {

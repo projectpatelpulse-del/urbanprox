@@ -2,23 +2,29 @@ import axios from 'axios';
 import { API_URL } from '@env';
 import { ApiResponse, Vendor, Service, Booking } from '../types';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+
+// Your current local IP address - CHANGE THIS when your IP changes
+const LOCAL_IP = '192.168.1.38';
 
 // Get API URL from environment with proper fallbacks
-// For web builds, process.env is available
-// For mobile, use @env package
 const getBaseUrl = () => {
-    // Check web environment first (Vercel deployment)
+    // Mobile ALWAYS uses IP address (localhost won't work on physical devices)
+    if (Platform.OS === 'android' || Platform.OS === 'ios') {
+        // Check @env package first for production
+        if (API_URL && !API_URL.includes('localhost')) {
+            return API_URL;
+        }
+        // Development - use local IP
+        return `http://${LOCAL_IP}:3000`;
+    }
+
+    // Web - check process.env or use localhost
     if (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_URL) {
         return process.env.EXPO_PUBLIC_API_URL;
     }
 
-    // Check @env package (mobile)
-    if (API_URL) {
-        return API_URL;
-    }
-
-    // Development fallback
-    return 'http://192.168.1.48:3000';
+    return 'http://localhost:3000';
 };
 
 // Ensure URL doesn't have trailing /api already
@@ -200,6 +206,11 @@ export const api = {
         return response.data;
     },
 
+    getBookingById: async (bookingId: string) => {
+        const response = await apiClient.get<ApiResponse<Booking>>(`/bookings/${bookingId}`);
+        return response.data;
+    },
+
     // Cart
     getCart: async () => {
         const response = await apiClient.get('/cart');
@@ -218,6 +229,11 @@ export const api = {
 
     updateCartItem: async (itemId: string, quantity?: number, vendorId?: string) => {
         const response = await apiClient.put(`/cart/update/${itemId}`, { quantity, vendorId });
+        return response.data;
+    },
+
+    clearCart: async () => {
+        const response = await apiClient.delete('/cart/clear');
         return response.data;
     },
 
@@ -257,6 +273,12 @@ export const api = {
     // Testimonials
     getTestimonials: async () => {
         const response = await apiClient.get('/content/testimonials');
+        return response.data;
+    },
+
+    // Web Content
+    getWebContent: async (page: string = 'home') => {
+        const response = await apiClient.get(`/content/web-content?page=${page}`);
         return response.data;
     },
 };

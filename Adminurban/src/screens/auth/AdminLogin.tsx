@@ -1,12 +1,16 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, Alert, useWindowDimensions, ScrollView } from 'react-native';
 import { useAuth } from '../../auth/AuthContext';
+import { api } from '../../services/api';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 export const AdminLogin = () => {
+    const [isRegistering, setIsRegistering] = useState(false);
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
+    const [name, setName] = useState('');
+    const [phone, setPhone] = useState('');
     const [loading, setLoading] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
     const { login } = useAuth();
@@ -24,6 +28,30 @@ export const AdminLogin = () => {
             await login(email, password);
         } catch (error: any) {
             Alert.alert('Login Failed', error.message || 'Invalid credentials');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleRegister = async () => {
+        if (!email || !password || !name || !phone) {
+            Alert.alert('Error', 'All fields are required');
+            return;
+        }
+
+        try {
+            setLoading(true);
+            const response = await api.registerAdmin({ name, email, password, phone });
+            if (response.success) {
+                Alert.alert('Success', 'Request sent to Master Admin. Please wait for approval.');
+                setIsRegistering(false);
+                // Clear sensitive fields
+                setPassword('');
+            } else {
+                Alert.alert('Registration Failed', response.message || 'Failed to register');
+            }
+        } catch (error: any) {
+            Alert.alert('Error', error.message || 'Server error');
         } finally {
             setLoading(false);
         }
@@ -60,15 +88,47 @@ export const AdminLogin = () => {
                         </View>
                     </View>
 
-                    {/* Right Side - Login Form */}
+                    {/* Right Side - Form */}
                     <View style={[styles.rightSide, isMobile && styles.rightSideMobile]}>
                         <View style={styles.formContainer}>
                             <View style={styles.formHeader}>
-                                <Text style={styles.title}>Welcome Back</Text>
-                                <Text style={styles.subtitle}>Sign in to your admin account</Text>
+                                <Text style={styles.title}>{isRegistering ? 'Request Access' : 'Welcome Back'}</Text>
+                                <Text style={styles.subtitle}>{isRegistering ? 'Fill all fields to become an admin' : 'Sign in to your admin account'}</Text>
                             </View>
 
                             <View style={styles.form}>
+                                {isRegistering && (
+                                    <>
+                                        <View style={styles.inputGroup}>
+                                            <Text style={styles.label}>Full Name</Text>
+                                            <View style={styles.inputWrapper}>
+                                                <Ionicons name="person-outline" size={20} color="#94a3b8" style={styles.inputIcon} />
+                                                <TextInput
+                                                    style={styles.input}
+                                                    placeholder="John Doe"
+                                                    value={name}
+                                                    onChangeText={setName}
+                                                    placeholderTextColor="#94a3b8"
+                                                />
+                                            </View>
+                                        </View>
+                                        <View style={styles.inputGroup}>
+                                            <Text style={styles.label}>Phone Number</Text>
+                                            <View style={styles.inputWrapper}>
+                                                <Ionicons name="call-outline" size={20} color="#94a3b8" style={styles.inputIcon} />
+                                                <TextInput
+                                                    style={styles.input}
+                                                    placeholder="+91 9876543210"
+                                                    value={phone}
+                                                    onChangeText={setPhone}
+                                                    keyboardType="phone-pad"
+                                                    placeholderTextColor="#94a3b8"
+                                                />
+                                            </View>
+                                        </View>
+                                    </>
+                                )}
+
                                 <View style={styles.inputGroup}>
                                     <Text style={styles.label}>Email Address</Text>
                                     <View style={styles.inputWrapper}>
@@ -109,25 +169,34 @@ export const AdminLogin = () => {
 
                                 <TouchableOpacity
                                     style={[styles.button, loading && styles.buttonDisabled]}
-                                    onPress={handleLogin}
+                                    onPress={isRegistering ? handleRegister : handleLogin}
                                     disabled={loading}
                                 >
                                     {loading ? (
                                         <ActivityIndicator color="#fff" />
                                     ) : (
                                         <>
-                                            <Text style={styles.buttonText}>Sign In</Text>
+                                            <Text style={styles.buttonText}>{isRegistering ? 'Submit Request' : 'Sign In'}</Text>
                                             <Ionicons name="arrow-forward" size={20} color="#fff" />
                                         </>
                                     )}
                                 </TouchableOpacity>
 
-                                <View style={styles.hint}>
-                                    <Ionicons name="information-circle-outline" size={16} color="#64748b" />
-                                    <Text style={styles.hintText}>
-                                        Default: admin@urban.com / password123
+                                <TouchableOpacity style={styles.switchContainer} onPress={() => setIsRegistering(!isRegistering)}>
+                                    <Text style={styles.switchText}>
+                                        {isRegistering ? 'Already have an account? ' : 'Want to become an admin? '}
+                                        <Text style={styles.switchAction}>{isRegistering ? 'Sign In' : 'Request Access'}</Text>
                                     </Text>
-                                </View>
+                                </TouchableOpacity>
+
+                                {!isRegistering && (
+                                    <View style={styles.hint}>
+                                        <Ionicons name="information-circle-outline" size={16} color="#64748b" />
+                                        <Text style={styles.hintText}>
+                                            Default: masteradmin@urban.com / masteradmin12345
+                                        </Text>
+                                    </View>
+                                )}
                             </View>
                         </View>
                     </View>
@@ -289,5 +358,17 @@ const styles = StyleSheet.create({
     hintText: {
         fontSize: 13,
         color: '#64748b',
+    },
+    switchContainer: {
+        marginTop: 20,
+        alignItems: 'center',
+    },
+    switchText: {
+        fontSize: 14,
+        color: '#64748b',
+    },
+    switchAction: {
+        color: '#3b82f6',
+        fontWeight: 'bold',
     },
 });

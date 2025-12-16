@@ -119,12 +119,12 @@ const bookingSlice = createSlice({
     setCurrentRequest: (state, action: PayloadAction<BookingRequest | null>) => {
       state.currentRequest = action.payload;
       state.isRequestVisible = action.payload !== null;
-      state.requestTimer = action.payload ? 30 : 0; // 30 seconds timer
+      state.requestTimer = action.payload ? 60 : 0; // 60 seconds timer
     },
     showBookingRequest: (state, action: PayloadAction<BookingRequest>) => {
       state.currentRequest = action.payload;
       state.isRequestVisible = true;
-      state.requestTimer = 30;
+      state.requestTimer = 60;
     },
     hideBookingRequest: (state) => {
       state.currentRequest = null;

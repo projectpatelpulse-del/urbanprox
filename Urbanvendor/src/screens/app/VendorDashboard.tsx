@@ -1,11 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Modal, useWindowDimensions, Platform } from 'react-native';
 import { Card, Title, Text, Button, Switch, Avatar, Chip, FAB } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { toggleOnlineStatus } from '@/store/slices/authSlice';
-import { fetchActiveBookings } from '@/store/slices/bookingSlice';
+import { fetchActiveBookings, rejectBooking } from '@/store/slices/bookingSlice';
 import { markAllNotificationsAsRead, addNotification } from '@/store/slices/notificationSlice';
 import NotificationService from '@/services/NotificationService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -86,6 +86,28 @@ export default function VendorDashboard({ navigation }: any) {
 
     connectSocket();
   }, [dispatch, user?.id]);
+
+  // Auto-reject timer logic for Mobile
+  const autoRejectedRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const now = Date.now();
+      activeBookings.forEach((b: any) => {
+        if (b.status === 'waiting_vendor_response' && b.vendorOfferExpiresAt) {
+          const expiresAt = new Date(b.vendorOfferExpiresAt).getTime();
+          const diff = Math.max(0, Math.floor((expiresAt - now) / 1000));
+
+          if (diff === 0 && !autoRejectedRef.current.has(b.id)) {
+            console.log('⏰ Mobile Timeout: Auto-rejecting booking', b.id);
+            autoRejectedRef.current.add(b.id);
+            dispatch(rejectBooking({ bookingId: b.id, reason: 'Auto-rejected due to timeout' }));
+          }
+        }
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [activeBookings, dispatch]);
 
   useEffect(() => {
     if (notifications.length === 0) {

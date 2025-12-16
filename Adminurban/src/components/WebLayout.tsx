@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useAuth } from '../auth/AuthContext';
 
 interface WebLayoutProps {
     children: React.ReactNode;
@@ -14,6 +15,7 @@ interface WebLayoutProps {
 
 export const WebLayout = ({ children, title, onLogout, adminName, currentPage = 'dashboard', onNavigate, noPadding = false }: WebLayoutProps) => {
     const { width } = useWindowDimensions();
+    const { admin } = useAuth();
     const isMobile = width < 768 || Platform.OS !== 'web';
     const [isSidebarOpen, setIsSidebarOpen] = useState(!isMobile);
 
@@ -122,6 +124,24 @@ export const WebLayout = ({ children, title, onLogout, adminName, currentPage = 
                             <Ionicons name="images-outline" size={20} color={currentPage === 'banners' ? '#fff' : '#94a3b8'} />
                             <Text style={currentPage === 'banners' ? styles.menuTextActive : styles.menuText}>Banners</Text>
                         </TouchableOpacity>
+
+                        <TouchableOpacity
+                            style={currentPage === 'web-content' ? styles.menuItemActive : styles.menuItem}
+                            onPress={() => handleNavigation('web-content')}
+                        >
+                            <Ionicons name="desktop-outline" size={20} color={currentPage === 'web-content' ? '#fff' : '#94a3b8'} />
+                            <Text style={currentPage === 'web-content' ? styles.menuTextActive : styles.menuText}>Web Home Page</Text>
+                        </TouchableOpacity>
+
+                        {(admin?.role === 'super_admin' || admin?.email === 'masteradmin@urban.com') && (
+                            <TouchableOpacity
+                                style={currentPage === 'admins' ? styles.menuItemActive : styles.menuItem}
+                                onPress={() => handleNavigation('admins')}
+                            >
+                                <Ionicons name="people-circle-outline" size={20} color={currentPage === 'admins' ? '#fff' : '#94a3b8'} />
+                                <Text style={currentPage === 'admins' ? styles.menuTextActive : styles.menuText}>Admins</Text>
+                            </TouchableOpacity>
+                        )}
 
                         <TouchableOpacity
                             style={currentPage === 'cities' ? styles.menuItemActive : styles.menuItem}

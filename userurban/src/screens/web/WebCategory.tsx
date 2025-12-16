@@ -161,19 +161,66 @@ export const WebCategory = ({ onNavigate, params }: { onNavigate: (route: string
 
     const hasChildCategories = subCategories.some(cat => cat.level === 'child');
 
+    const [sortBy, setSortBy] = useState('recommended');
+
+    const getSortedVendors = () => {
+        let sorted = [...vendors];
+        switch (sortBy) {
+            case 'price_low':
+                sorted.sort((a, b) => (a.price || 0) - (b.price || 0)); // Assuming vendors have price? Or services?
+                // Note: Vendors usually don't have a single price unless we take the min price of their services
+                // But for now let's assume we sort by whatever price property they might have or rating
+                break;
+            case 'price_high':
+                sorted.sort((a, b) => (b.price || 0) - (a.price || 0));
+                break;
+            case 'rating':
+                sorted.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+                break;
+            default:
+                // Recommended - usually default order or by rating/jobs
+                break;
+        }
+        return sorted;
+    };
+
+    const sortedVendors = getSortedVendors();
+
     return (
         <WebLayout onNavigate={onNavigate}>
             <View style={styles.container}>
-                <View style={styles.sidebar}>
-                    <Text style={styles.filterTitle}>Filters</Text>
-                    <View style={styles.filterSection}>
-                        <Text style={styles.filterLabel}>Sort By</Text>
-                        <TouchableOpacity style={styles.filterOption}><Text style={styles.filterText}>Recommended</Text></TouchableOpacity>
-                        <TouchableOpacity style={styles.filterOption}><Text style={styles.filterText}>Price: Low to High</Text></TouchableOpacity>
-                        <TouchableOpacity style={styles.filterOption}><Text style={styles.filterText}>Price: High to Low</Text></TouchableOpacity>
-                        <TouchableOpacity style={styles.filterOption}><Text style={styles.filterText}>Rating: High to Low</Text></TouchableOpacity>
+                {isLeafCategory && (
+                    <View style={styles.sidebar}>
+                        <Text style={styles.filterTitle}>Filters</Text>
+                        <View style={styles.filterSection}>
+                            <Text style={styles.filterLabel}>Sort By</Text>
+                            <TouchableOpacity
+                                style={styles.filterOption}
+                                onPress={() => setSortBy('recommended')}
+                            >
+                                <Text style={[styles.filterText, sortBy === 'recommended' && styles.activeFilterText]}>Recommended</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={styles.filterOption}
+                                onPress={() => setSortBy('price_low')}
+                            >
+                                <Text style={[styles.filterText, sortBy === 'price_low' && styles.activeFilterText]}>Price: Low to High</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={styles.filterOption}
+                                onPress={() => setSortBy('price_high')}
+                            >
+                                <Text style={[styles.filterText, sortBy === 'price_high' && styles.activeFilterText]}>Price: High to Low</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={styles.filterOption}
+                                onPress={() => setSortBy('rating')}
+                            >
+                                <Text style={[styles.filterText, sortBy === 'rating' && styles.activeFilterText]}>Rating: High to Low</Text>
+                            </TouchableOpacity>
+                        </View>
                     </View>
-                </View>
+                )}
 
                 <ScrollView contentContainerStyle={styles.content}>
                     <View style={styles.headerRow}>
@@ -194,10 +241,10 @@ export const WebCategory = ({ onNavigate, params }: { onNavigate: (route: string
                         <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 50 }} />
                     ) : isLeafCategory ? (
                         <View style={styles.grid}>
-                            {vendors.length === 0 ? (
+                            {sortedVendors.length === 0 ? (
                                 <Text style={{ color: colors.textSecondary }}>No professionals available.</Text>
                             ) : (
-                                vendors.map((vendor) => (
+                                sortedVendors.map((vendor) => (
                                     <TouchableOpacity
                                         key={vendor.id}
                                         style={styles.vendorCard}
@@ -324,6 +371,10 @@ const styles = StyleSheet.create({
     filterText: {
         ...typography.body,
         color: colors.text,
+    },
+    activeFilterText: {
+        fontWeight: 'bold',
+        color: colors.primary,
     },
     content: {
         flex: 1,

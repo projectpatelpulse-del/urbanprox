@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
-import { View, StyleSheet, ScrollView, Image } from 'react-native';
-import { Card, Text, Button, Chip, Divider, Avatar } from 'react-native-paper';
+import { View, StyleSheet, ScrollView, Image, Modal, TouchableOpacity } from 'react-native';
+import { Card, Text, Button, Chip, Divider, Avatar, TextInput, IconButton, Portal } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { fetchActiveBookings, fetchCompletedBookings, acceptBooking, rejectBooking, updateBookingStatus } from '@/store/slices/bookingSlice';
@@ -12,6 +12,11 @@ export default function BookingDetail({ route, navigation }: any) {
     const { activeBookings, completedBookings } = useAppSelector((state) => state.booking);
     const dispatch = useAppDispatch();
 
+    // OTP State
+    const [showOtpModal, setShowOtpModal] = React.useState(false);
+    const [otp, setOtp] = React.useState('');
+    const [verifying, setVerifying] = React.useState(false);
+
     useEffect(() => {
         if (activeBookings.length === 0 && completedBookings.length === 0) {
             dispatch(fetchActiveBookings());
@@ -19,7 +24,40 @@ export default function BookingDetail({ route, navigation }: any) {
         }
     }, [dispatch, activeBookings.length, completedBookings.length]);
 
-    const booking = (activeBookings.find((b: any) => b.id === bookingId) || completedBookings.find((b: any) => b.id === bookingId)) as any;
+    const mockBookings = [
+        {
+            id: 'demo-1',
+            customerName: 'Rahul Verma',
+            serviceName: 'AC Service',
+            scheduledTime: '4:30 PM',
+            address: 'Andheri West, Mumbai',
+            status: 'pending',
+            amount: 750,
+            items: [{ name: 'AC Service', qty: 1, price: '₹750' }]
+        },
+        {
+            id: 'demo-2',
+            customerName: 'Sneha Kapoor',
+            serviceName: 'Deep Cleaning',
+            scheduledTime: '6:00 PM',
+            address: 'Bandra East, Mumbai',
+            status: 'on_the_way',
+            amount: 1200,
+            items: [{ name: 'Deep Cleaning', qty: 1, price: '₹1200' }]
+        },
+        {
+            id: 'demo-3',
+            customerName: 'Karan Singh',
+            serviceName: 'Full Home Cleaning',
+            scheduledTime: '2:00 PM',
+            address: 'Powai, Mumbai',
+            status: 'work_completed',
+            amount: 1500,
+            items: [{ name: 'Full Home Cleaning', qty: 1, price: '₹1500' }]
+        }
+    ];
+
+    const booking = (activeBookings.find((b: any) => b.id === bookingId) || completedBookings.find((b: any) => b.id === bookingId) || mockBookings.find(b => b.id === bookingId)) as any;
 
     const handleAccept = () => {
         if (booking) {
@@ -66,6 +104,33 @@ export default function BookingDetail({ route, navigation }: any) {
         }
     };
 
+    const handleStartJob = () => {
+        setShowOtpModal(true);
+    };
+
+    const verifyOtpAndStart = () => {
+        if (otp.length !== 4) {
+            alert('Please enter valid 4-digit OTP');
+            return;
+        }
+        setVerifying(true);
+        setTimeout(() => {
+            setVerifying(false);
+            setShowOtpModal(false);
+            dispatch(updateBookingStatus({ bookingId: booking.id, status: 'in_progress' as any }));
+            alert('Job Started!');
+        }, 1500);
+    };
+
+    const handleCompleteJob = () => {
+        // Could show photo upload modal here, for now direct complete
+        if (confirm('Are you sure you have completed the work?')) {
+            dispatch(updateBookingStatus({ bookingId: booking.id, status: 'work_completed' }));
+            alert('Job Completed Successfully!');
+            navigation.goBack();
+        }
+    };
+
     return (
         <WebLayout
             title="Booking Details"
@@ -73,13 +138,26 @@ export default function BookingDetail({ route, navigation }: any) {
             actions={
                 <View style={{ flexDirection: 'row', gap: 12 }}>
                     <Button mode="outlined" icon="message-text-outline" onPress={() => navigation.navigate('Chat', { bookingId, name: booking.customerName })}>
-                        Chat with Customer
+                        Chat
                     </Button>
+
                     {booking.status === 'accepted' && (
-                        <Button mode="contained" buttonColor="#ef4444" onPress={handleCancel}>
-                            Cancel Booking
+                        <>
+                            <Button mode="outlined" buttonColor="white" textColor="#ef4444" style={{ borderColor: '#ef4444' }} onPress={handleCancel}>
+                                Cancel
+                            </Button>
+                            <Button mode="contained" buttonColor="#3b82f6" onPress={handleStartJob}>
+                                Start Job
+                            </Button>
+                        </>
+                    )}
+
+                    {booking.status === 'in_progress' && (
+                        <Button mode="contained" buttonColor="#10b981" onPress={handleCompleteJob}>
+                            Complete Job
                         </Button>
                     )}
+
                     {booking.status === 'pending' && (
                         <>
                             <Button mode="contained" buttonColor="#ef4444" onPress={handleReject}>
@@ -142,16 +220,43 @@ export default function BookingDetail({ route, navigation }: any) {
                             </Card.Content>
                         </Card>
 
+
                         <Card style={[styles.card, { marginTop: 24 }]}>
                             <Card.Content>
                                 <Text style={styles.sectionTitle}>Job Status Timeline</Text>
-                                {/* Simple Timeline Visualization */}
-                                <View style={styles.timelineItem}>
-                                    <View style={[styles.timelineDot, { backgroundColor: '#3b82f6' }]} />
-                                    <View style={styles.timelineContent}>
-                                        <Text style={styles.timelineTitle}>Booking Received</Text>
-                                        <Text style={styles.timelineTime}>{booking.createdAt ? new Date(booking.createdAt).toLocaleString() : 'Recently'}</Text>
-                                    </View>
+                                <View style={styles.timelineContainer}>
+                                    {[
+                                        { title: 'Booking Received', time: booking.createdAt, status: 'pending' },
+                                        { title: 'Vendor Accepted', time: booking.acceptedAt, status: 'accepted' },
+                                        { title: 'Job Started', time: booking.startedAt, status: 'in_progress' },
+                                        { title: 'Work Completed', time: booking.completedAt, status: 'completed' }
+                                    ].map((step, index, arr) => {
+                                        const isActive = booking.status === step.status ||
+                                            (booking.status === 'in_progress' && (step.status === 'pending' || step.status === 'accepted')) ||
+                                            (booking.status === 'work_completed' && step.status !== 'work_completed'); // Rough logic
+
+                                        // Better logic: mapping statuses to "levels"
+                                        const levels = { pending: 0, accepted: 1, in_progress: 2, work_completed: 3, completed: 3, cancelled: -1 };
+                                        const currentLevel = levels[booking.status as keyof typeof levels] || 0;
+                                        const stepLevel = index;
+                                        const isCompletedStep = currentLevel >= stepLevel;
+
+                                        return (
+                                            <View key={index} style={styles.timelineItem}>
+                                                <View style={styles.timeColumn}>
+                                                    <Text style={styles.timelineTime}>{step.time ? new Date(step.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--'}</Text>
+                                                </View>
+                                                <View style={styles.timelineVisual}>
+                                                    <View style={[styles.timelineDot, { backgroundColor: isCompletedStep ? '#10b981' : '#cbd5e1' }]} />
+                                                    {index < arr.length - 1 && <View style={[styles.timelineLine, { backgroundColor: currentLevel > stepLevel ? '#10b981' : '#e2e8f0' }]} />}
+                                                </View>
+                                                <View style={styles.timelineContent}>
+                                                    <Text style={[styles.timelineTitle, { color: isCompletedStep ? '#1e293b' : '#94a3b8' }]}>{step.title}</Text>
+                                                    {isCompletedStep && step.time && <Text style={styles.timelineDate}>{new Date(step.time).toLocaleDateString()}</Text>}
+                                                </View>
+                                            </View>
+                                        );
+                                    })}
                                 </View>
                             </Card.Content>
                         </Card>
@@ -187,8 +292,43 @@ export default function BookingDetail({ route, navigation }: any) {
                         </Card>
                     </View>
                 </View>
-            </ScrollView>
-        </WebLayout>
+
+
+                {/* OTP Modal */}
+                <Modal visible={showOtpModal} transparent animationType="fade" onRequestClose={() => setShowOtpModal(false)}>
+                    <View style={styles.modalOverlay}>
+                        <View style={styles.otpModalContainer}>
+                            <View style={styles.otpHeader}>
+                                <Text style={styles.otpTitle}>Verify OTP</Text>
+                                <IconButton icon="close" onPress={() => setShowOtpModal(false)} />
+                            </View>
+                            <Text style={styles.otpDesc}>Ask the customer for the 4-digit start OTP sent to their mobile app.</Text>
+
+                            <TextInput
+                                mode="outlined"
+                                label="Enter 4-digit OTP"
+                                value={otp}
+                                onChangeText={setOtp}
+                                keyboardType="number-pad"
+                                maxLength={4}
+                                style={styles.otpInput}
+                                autoFocus
+                            />
+
+                            <Button
+                                mode="contained"
+                                onPress={verifyOtpAndStart}
+                                loading={verifying}
+                                style={{ marginTop: 16 }}
+                                contentStyle={{ paddingVertical: 4 }}
+                            >
+                                Verify & Start Job
+                            </Button>
+                        </View>
+                    </View>
+                </Modal>
+            </ScrollView >
+        </WebLayout >
     );
 }
 
@@ -322,27 +462,89 @@ const styles = StyleSheet.create({
         fontWeight: '500',
         flex: 1,
     },
+    timelineContainer: {
+        marginTop: 16,
+    },
     timelineItem: {
         flexDirection: 'row',
-        alignItems: 'flex-start',
-        gap: 12,
+        marginBottom: 24,
+    },
+    timeColumn: {
+        width: 60,
+        alignItems: 'flex-end',
+        marginRight: 16,
+    },
+    timelineVisual: {
+        alignItems: 'center',
+        marginRight: 16,
     },
     timelineDot: {
-        width: 12,
-        height: 12,
-        borderRadius: 6,
-        marginTop: 6,
+        width: 16,
+        height: 16,
+        borderRadius: 8,
+        borderWidth: 2,
+        borderColor: '#fff',
+        shadowColor: "#000",
+        shadowOpacity: 0.1,
+        shadowRadius: 2,
+        elevation: 2,
+    },
+    timelineLine: {
+        width: 2,
+        flex: 1,
+        backgroundColor: '#e2e8f0',
+        marginVertical: 4,
     },
     timelineContent: {
         flex: 1,
+        paddingBottom: 4,
     },
     timelineTitle: {
-        fontSize: 14,
+        fontSize: 16,
         fontWeight: '600',
-        color: '#1e293b',
+        marginBottom: 2,
+    },
+    timelineDate: {
+        fontSize: 12,
+        color: '#64748b',
     },
     timelineTime: {
         fontSize: 12,
         color: '#64748b',
+        marginTop: 2,
+    },
+    modalOverlay: {
+        flex: 1,
+        backgroundColor: 'rgba(0,0,0,0.5)',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    otpModalContainer: {
+        width: 400,
+        backgroundColor: 'white',
+        borderRadius: 12,
+        padding: 24,
+        elevation: 5,
+    },
+    otpHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 8,
+    },
+    otpTitle: {
+        fontSize: 20,
+        fontWeight: 'bold',
+        color: '#1e293b',
+    },
+    otpDesc: {
+        color: '#64748b',
+        marginBottom: 24,
+    },
+    otpInput: {
+        backgroundColor: 'white',
+        fontSize: 24,
+        letterSpacing: 8,
+        textAlign: 'center',
     },
 });

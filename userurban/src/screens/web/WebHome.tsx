@@ -95,6 +95,7 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
     const [applianceServices, setApplianceServices] = useState<any[]>([]);
     const [banners, setBanners] = useState<any[]>([]);
     const [testimonials, setTestimonials] = useState<any[]>([]);
+    const [webContent, setWebContent] = useState<any>(null);
 
     const offersScrollRef = useRef<ScrollView>(null);
     const [currentOfferIndex, setCurrentOfferIndex] = useState(0);
@@ -356,6 +357,18 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
         fetchBanners();
         fetchServices();
         fetchTestimonials();
+
+        const fetchWebContent = async () => {
+            try {
+                const response = await api.getWebContent('home');
+                if (response.success && response.data) {
+                    setWebContent(response.data);
+                }
+            } catch (e) {
+                console.log('Error fetching web content', e);
+            }
+        };
+        fetchWebContent();
     }, []);
 
     return (
@@ -429,8 +442,8 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
                                 <Text style={styles.qualityBadgeText}>4.8/5 Rated Professionals</Text>
                             </View>
 
-                            <Text style={[styles.heroTitle, isMobile && { fontSize: 36, lineHeight: 42, textAlign: 'center' }]}>Home services at your doorstep</Text>
-                            <Text style={[styles.heroSubtitle, isMobile && { fontSize: 18, textAlign: 'center' }]}>Hygenic, Safe & Insured</Text>
+                            <Text style={[styles.heroTitle, isMobile && { fontSize: 36, lineHeight: 42, textAlign: 'center' }]}>{webContent?.hero?.title || "Home services at your doorstep"}</Text>
+                            <Text style={[styles.heroSubtitle, isMobile && { fontSize: 18, textAlign: 'center' }]}>{webContent?.hero?.subtitle || "Hygenic, Safe & Insured"}</Text>
 
                             <View style={[styles.featuresRow, isMobile && { justifyContent: 'center', flexWrap: 'wrap' }]}>
                                 <View style={styles.featureItem}>
@@ -458,7 +471,7 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
                             </View>
                             <View style={[styles.trendingContainer, isMobile && { justifyContent: 'center' }]}>
                                 <Text style={styles.trendingLabel}>Trending:</Text>
-                                {['AC Repair', 'Cleaning', 'Painting', 'Massage'].map((tag) => (
+                                {(webContent?.hero?.trendingTags?.length > 0 ? webContent.hero.trendingTags : ['AC Repair', 'Cleaning', 'Painting', 'Massage']).map((tag: string) => (
                                     <TouchableOpacity key={tag} style={styles.trendingTag} onPress={() => onNavigate('category', { categoryName: tag })}>
                                         <Text style={styles.trendingTagText}>{tag}</Text>
                                     </TouchableOpacity>
@@ -468,7 +481,7 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
 
                         <View style={[styles.heroImageContainer, isMobile && { width: '100%', height: 300 }]}>
                             <Image
-                                source={{ uri: 'https://res.cloudinary.com/urbanclap/image/upload/t_high_res_template,q_auto:low,f_auto/dpr_2,fl_progressive:steep,q_auto:low,f_auto,c_limit/images/growth/home-screen/1696852847761-574450.jpeg' }}
+                                source={{ uri: webContent?.hero?.image || 'https://res.cloudinary.com/urbanclap/image/upload/t_high_res_template,q_auto:low,f_auto/dpr_2,fl_progressive:steep,q_auto:low,f_auto,c_limit/images/growth/home-screen/1696852847761-574450.jpeg' }}
                                 style={styles.heroImage as any}
                                 resizeMode="cover"
                             />
@@ -537,7 +550,7 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
                 <View style={styles.section}>
                     <Text style={styles.sectionTitle}>In the Spotlight</Text>
                     <View style={[styles.spotlightContainer, isMobile && { flexDirection: 'column', alignItems: 'center', width: '100%' }]}>
-                        {SPOTLIGHT.map((item) => (
+                        {(webContent?.spotlight?.length > 0 ? webContent.spotlight : SPOTLIGHT).map((item: any) => (
                             <Pressable
                                 key={item.id}
                                 style={({ hovered }: any) => [
@@ -675,21 +688,17 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
                 <View style={[styles.section, { backgroundColor: colors.surface }]}>
                     <Text style={[styles.sectionTitle, isMobile && { fontSize: 28, marginBottom: spacing.l }]}>Why Urban Prox?</Text>
                     <View style={[styles.whyChooseContainer, isMobile && { flexDirection: 'column', alignItems: 'center', gap: spacing.l }]}>
-                        <View style={styles.whyChooseItem}>
-                            <Image source={{ uri: 'https://cdn-icons-png.flaticon.com/512/2910/2910795.png' }} style={styles.whyChooseIcon} />
-                            <Text style={styles.whyChooseTitle}>Transparent Pricing</Text>
-                            <Text style={styles.whyChooseText}>See fixed prices before you book. No hidden charges.</Text>
-                        </View>
-                        <View style={styles.whyChooseItem}>
-                            <Image source={{ uri: 'https://cdn-icons-png.flaticon.com/512/1161/1161388.png' }} style={styles.whyChooseIcon} />
-                            <Text style={styles.whyChooseTitle}>Verified Professionals</Text>
-                            <Text style={styles.whyChooseText}>Our professionals are background checked and trained.</Text>
-                        </View>
-                        <View style={styles.whyChooseItem}>
-                            <Image source={{ uri: 'https://cdn-icons-png.flaticon.com/512/2331/2331941.png' }} style={styles.whyChooseIcon} />
-                            <Text style={styles.whyChooseTitle}>Insured Work</Text>
-                            <Text style={styles.whyChooseText}>We provide insurance coverage for every service.</Text>
-                        </View>
+                        {(webContent?.whyChooseUs?.length > 0 ? webContent.whyChooseUs : [
+                            { title: 'Transparent Pricing', text: 'See fixed prices before you book. No hidden charges.', icon: 'https://cdn-icons-png.flaticon.com/512/2910/2910795.png' },
+                            { title: 'Verified Professionals', text: 'Our professionals are background checked and trained.', icon: 'https://cdn-icons-png.flaticon.com/512/1161/1161388.png' },
+                            { title: 'Insured Work', text: 'We provide insurance coverage for every service.', icon: 'https://cdn-icons-png.flaticon.com/512/2331/2331941.png' }
+                        ]).map((item: any, idx: number) => (
+                            <View key={idx} style={styles.whyChooseItem}>
+                                <Image source={{ uri: item.icon }} style={styles.whyChooseIcon} />
+                                <Text style={styles.whyChooseTitle}>{item.title}</Text>
+                                <Text style={styles.whyChooseText}>{item.text}</Text>
+                            </View>
+                        ))}
                     </View>
                 </View>
 
@@ -736,7 +745,7 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
                         ...shadows.medium, // Add shadow for depth
                     }}>
                         <Image
-                            source={{ uri: 'https://res.cloudinary.com/urbanclap/image/upload/t_high_res_template/w_1232,dpr_2,fl_progressive:steep,q_auto:low,f_auto,c_limit/images/growth/luminosity/1735893886310-6dbc53.jpeg' }}
+                            source={{ uri: webContent?.paintingBanner?.image || 'https://res.cloudinary.com/urbanclap/image/upload/t_high_res_template/w_1232,dpr_2,fl_progressive:steep,q_auto:low,f_auto,c_limit/images/growth/luminosity/1735893886310-6dbc53.jpeg' }}
                             style={{ width: '100%', height: '100%' }}
                             resizeMode="cover"
                         />
@@ -774,21 +783,23 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
                 </View>
 
                 {/* Flash Sale Banner */}
-                <View style={[styles.section, { paddingVertical: 0, marginTop: spacing.xxl }]}>
-                    <View style={[styles.flashSaleCard, { backgroundColor: colors.primary, justifyContent: 'center' }, isMobile && { flexDirection: 'column', padding: spacing.l }]}>
-                        <View style={{ alignItems: 'center', width: '100%' }}>
-                            <View style={styles.saleTag}>
-                                <Text style={styles.saleTagText}>FLASHSALE</Text>
-                            </View>
-                            <Text style={[styles.flashSaleTitle, { color: colors.white, textAlign: 'center' }, isMobile && { fontSize: 32 }]}>Save up to 50%</Text>
-                            <Text style={[styles.flashSaleSubtitle, { color: 'rgba(255,255,255,0.9)', textAlign: 'center' }, isMobile && { fontSize: 16 }]}>On your first Home Cleaning booking</Text>
-                            <View style={styles.timerContainer}>
-                                <Ionicons name="time-outline" size={16} color={colors.white} />
-                                <Text style={[styles.flashSaleOffer, { color: colors.white }]}> Ends in 02:14:30</Text>
+                {(webContent?.flashSale?.isActive !== false) && (
+                    <View style={[styles.section, { paddingVertical: 0, marginTop: spacing.xxl }]}>
+                        <View style={[styles.flashSaleCard, { backgroundColor: colors.primary, justifyContent: 'center' }, isMobile && { flexDirection: 'column', padding: spacing.l }]}>
+                            <View style={{ alignItems: 'center', width: '100%' }}>
+                                <View style={styles.saleTag}>
+                                    <Text style={styles.saleTagText}>FLASHSALE</Text>
+                                </View>
+                                <Text style={[styles.flashSaleTitle, { color: colors.white, textAlign: 'center' }, isMobile && { fontSize: 32 }]}>{webContent?.flashSale?.title || "Save up to 50%"}</Text>
+                                <Text style={[styles.flashSaleSubtitle, { color: 'rgba(255,255,255,0.9)', textAlign: 'center' }, isMobile && { fontSize: 16 }]}>{webContent?.flashSale?.subtitle || "On your first Home Cleaning booking"}</Text>
+                                <View style={styles.timerContainer}>
+                                    <Ionicons name="time-outline" size={16} color={colors.white} />
+                                    <Text style={[styles.flashSaleOffer, { color: colors.white }]}> Ends in 02:14:30</Text>
+                                </View>
                             </View>
                         </View>
                     </View>
-                </View>
+                )}
 
                 {/* Appliance Service & Repair Section */}
                 <View style={styles.section}>

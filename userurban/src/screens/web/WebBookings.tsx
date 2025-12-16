@@ -26,7 +26,7 @@ const STATUS_CONFIG: any = {
     no_vendor_available: { label: 'No Vendor', color: '#F44336', bg: '#FFEBEE', icon: 'alert-circle-outline' },
 };
 
-export const WebBookings = ({ onNavigate }: { onNavigate: (route: string) => void }) => {
+export const WebBookings = ({ onNavigate }: { onNavigate: (route: string, params?: any) => void }) => {
     const [activeTab, setActiveTab] = useState('Ongoing');
     const [bookings, setBookings] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
@@ -177,7 +177,10 @@ export const WebBookings = ({ onNavigate }: { onNavigate: (route: string) => voi
 
                 {/* Action Buttons */}
                 <View style={styles.cardActions}>
-                    <TouchableOpacity style={styles.actionButton}>
+                    <TouchableOpacity
+                        style={styles.actionButton}
+                        onPress={() => onNavigate('booking-detail', { booking: item, bookingId: item._id })}
+                    >
                         <Text style={styles.actionButtonText}>View Details</Text>
                         <Ionicons name="arrow-forward" size={16} color={colors.primary} />
                     </TouchableOpacity>

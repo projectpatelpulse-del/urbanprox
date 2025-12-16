@@ -535,6 +535,74 @@ export const api = {
             return { success: false, message: error.response?.data?.message || 'Failed to update payment gateway' };
         }
     },
+
+    // Admin Management
+    registerAdmin: async (data: any) => {
+        try {
+            const response = await apiClient.post('/admin/register', data);
+            return response.data;
+        } catch (error: any) {
+            return { success: false, message: error.response?.data?.message || 'Failed to register' };
+        }
+    },
+    getPendingAdmins: async () => {
+        try {
+            const response = await apiClient.get('/admin/admins/pending');
+            return response.data;
+        } catch (error: any) {
+            return { success: false, message: error.response?.data?.message || 'Failed to fetch pending admins' };
+        }
+    },
+    getActiveAdmins: async () => {
+        try {
+            const response = await apiClient.get('/admin/admins/active');
+            return response.data;
+        } catch (error: any) {
+            return { success: false, message: error.response?.data?.message || 'Failed to fetch active admins' };
+        }
+    },
+    approveAdmin: async (id: string) => {
+        try {
+            const response = await apiClient.put(`/admin/admins/${id}/approve`);
+            return response.data;
+        } catch (error: any) {
+            return { success: false, message: error.response?.data?.message || 'Failed to approve admin' };
+        }
+    },
+    deleteAdmin: async (id: string) => {
+        try {
+            const response = await apiClient.delete(`/admin/admins/${id}`);
+            return response.data;
+        } catch (error: any) {
+            return { success: false, message: error.response?.data?.message || 'Failed to delete admin' };
+        }
+    },
+    updateAdmin: async (id: string, data: any) => {
+        try {
+            const response = await apiClient.put(`/admin/admins/${id}`, data);
+            return response.data;
+        } catch (error: any) {
+            return { success: false, message: error.response?.data?.message || 'Failed to update admin' };
+        }
+    },
+
+    // Web Content
+    getWebContent: async (page: string = 'home') => {
+        try {
+            const response = await apiClient.get(`/content/web-content?page=${page}`);
+            return response.data;
+        } catch (error: any) {
+            return { success: false, message: error.response?.data?.message || 'Failed to fetch web content' };
+        }
+    },
+    updateWebContent: async (data: any) => {
+        try {
+            const response = await apiClient.put('/content/web-content', data);
+            return response.data;
+        } catch (error: any) {
+            return { success: false, message: error.response?.data?.message || 'Failed to update web content' };
+        }
+    },
 };
 
 export default api;

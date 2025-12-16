@@ -6,6 +6,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import api from '../../services/api';
 import { useRefresh } from '../../hooks/useRefresh';
+import { collection, onSnapshot, query, orderBy, limit } from "firebase/firestore";
+import { db } from '../../config/firebase';
 
 const { width } = Dimensions.get('window');
 const isWeb = Platform.OS === 'web';
@@ -42,6 +44,33 @@ export const Dashboard = ({ onNavigate }: { onNavigate?: (page: string) => void 
             fetchDashboardData();
         }, [])
     );
+
+    // 🔥 Real-time Booking Updates (Admin)
+    React.useEffect(() => {
+        if (!db) return;
+
+        // Listen to active_bookings collection
+        const q = query(collection(db, "active_bookings"), limit(5));
+        const unsubscribe = onSnapshot(q, (snapshot) => {
+            const liveBookings: any[] = [];
+            snapshot.forEach((doc) => {
+                const data = doc.data();
+                liveBookings.push({
+                    serviceName: data.serviceName || 'New Booking',
+                    user: { name: data.customerName || 'Customer' },
+                    status: data.status,
+                    createdAt: data.createdAt ? new Date(data.createdAt.seconds * 1000).toISOString() : new Date().toISOString()
+                });
+            });
+
+            if (liveBookings.length > 0) {
+                console.log('🔥 Admin received live updates:', liveBookings.length);
+                setRecentActivity(liveBookings);
+            }
+        });
+
+        return () => unsubscribe();
+    }, []);
 
     const onRefresh = useCallback(() => {
         setRefreshing(true);

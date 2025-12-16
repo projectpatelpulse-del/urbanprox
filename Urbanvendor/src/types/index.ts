@@ -23,6 +23,7 @@ export interface Vendor extends User {
   experience: number; // in years
   isVerified: boolean;
   earnings: VendorEarnings;
+  fcmToken?: string; // For Push Notifications
 }
 
 export interface ServiceCategory {

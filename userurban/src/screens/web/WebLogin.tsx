@@ -187,14 +187,24 @@ export const WebLogin = ({ onNavigate }: { onNavigate: (route: string) => void }
                         <>
                             <View style={styles.inputContainer}>
                                 <Text style={styles.label}>Phone Number</Text>
-                                <TextInput
-                                    style={styles.input}
-                                    placeholder="+1 234 567 8900"
-                                    placeholderTextColor={colors.textSecondary}
-                                    value={phone}
-                                    onChangeText={setPhone}
-                                    keyboardType="phone-pad"
-                                />
+                                <View style={styles.phoneInputWrapper}>
+                                    <View style={styles.prefixContainer}>
+                                        <Text style={styles.prefixText}>+91</Text>
+                                    </View>
+                                    <TextInput
+                                        style={styles.phoneInput}
+                                        placeholder="Mobile Number"
+                                        placeholderTextColor={colors.textSecondary}
+                                        value={phone}
+                                        onChangeText={(text) => {
+                                            // Only allow numbers and max 10 digits
+                                            const numeric = text.replace(/[^0-9]/g, '').slice(0, 10);
+                                            setPhone(numeric);
+                                        }}
+                                        keyboardType="phone-pad"
+                                        maxLength={10}
+                                    />
+                                </View>
                                 <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 4 }}>
                                     Test Number: 9876543210 (OTP: 123456)
                                 </Text>
@@ -339,6 +349,31 @@ const styles = StyleSheet.create({
         padding: spacing.m,
         fontSize: 16,
         width: '100%',
+    },
+    phoneInputWrapper: {
+        flexDirection: 'row',
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: borderRadius.m,
+        overflow: 'hidden',
+    },
+    prefixContainer: {
+        backgroundColor: colors.surface,
+        paddingHorizontal: spacing.m,
+        justifyContent: 'center',
+        borderRightWidth: 1,
+        borderRightColor: colors.border,
+    },
+    prefixText: {
+        fontSize: 16,
+        fontWeight: '600',
+        color: colors.text,
+    },
+    phoneInput: {
+        flex: 1,
+        padding: spacing.m,
+        fontSize: 16,
+        color: colors.text,
     },
     otpContainer: {
         flexDirection: 'row',
