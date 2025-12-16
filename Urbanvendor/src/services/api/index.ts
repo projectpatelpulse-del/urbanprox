@@ -20,8 +20,8 @@ const getBaseUrl = () => {
     return process.env.EXPO_PUBLIC_API_URL;
   }
 
-  // Web fallback
-  return __DEV__ ? 'http://localhost:3000/api' : 'https://urbanproxbackend.onrender.com/api';
+  // Web fallback (Always Prod as per request)
+  return 'https://urbanproxbackend.onrender.com/api';
 };
 
 // Ensure URL doesn't have trailing /api already
