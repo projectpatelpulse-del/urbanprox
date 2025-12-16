@@ -44,7 +44,7 @@ class SocketService {
         // Socket server URL
         // Socket server URL
         let socketUrl = Platform.OS === 'web'
-            ? 'http://localhost:3000'  // Local dev for web
+            ? (__DEV__ ? 'http://localhost:3000' : 'https://urbanproxbackend.onrender.com')
             : 'http://192.168.1.38:3000';
 
         // Use environment variable if available (Production/Vercel)
