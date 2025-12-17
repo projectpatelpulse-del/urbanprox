@@ -32,8 +32,29 @@ export const WebCategory = ({ onNavigate, params }: { onNavigate: (route: string
             // Always load addons for the category
             loadAddons();
 
-            if (categoryId) {
-                const catResponse = await api.getCategories(undefined, categoryId);
+            let effectiveCategoryId = categoryId;
+
+            // If no categoryId but we have categoryName, look up the category by name
+            if (!effectiveCategoryId && categoryName && categoryName !== 'Services') {
+                try {
+                    const mainCatsResponse = await api.getCategories('main');
+                    if (mainCatsResponse.success && mainCatsResponse.data) {
+                        const foundCat = mainCatsResponse.data.find(
+                            (cat: any) => cat.name.toLowerCase() === categoryName.toLowerCase() ||
+                                cat.name.toLowerCase().includes(categoryName.toLowerCase()) ||
+                                categoryName.toLowerCase().includes(cat.name.toLowerCase())
+                        );
+                        if (foundCat) {
+                            effectiveCategoryId = foundCat._id || foundCat.id;
+                        }
+                    }
+                } catch (e) {
+                    console.error('Failed to find category by name:', e);
+                }
+            }
+
+            if (effectiveCategoryId) {
+                const catResponse = await api.getCategories(undefined, effectiveCategoryId);
 
                 if (catResponse.success && catResponse.data && catResponse.data.length > 0) {
                     setSubCategories(catResponse.data);
@@ -162,14 +183,16 @@ export const WebCategory = ({ onNavigate, params }: { onNavigate: (route: string
     const hasChildCategories = subCategories.some(cat => cat.level === 'child');
 
     const [sortBy, setSortBy] = useState('recommended');
+    const [minPrice, setMinPrice] = useState('');
+    const [maxPrice, setMaxPrice] = useState('');
+    const [appliedMinPrice, setAppliedMinPrice] = useState(0);
+    const [appliedMaxPrice, setAppliedMaxPrice] = useState(Infinity);
 
     const getSortedVendors = () => {
         let sorted = [...vendors];
         switch (sortBy) {
             case 'price_low':
-                sorted.sort((a, b) => (a.price || 0) - (b.price || 0)); // Assuming vendors have price? Or services?
-                // Note: Vendors usually don't have a single price unless we take the min price of their services
-                // But for now let's assume we sort by whatever price property they might have or rating
+                sorted.sort((a, b) => (a.price || 0) - (b.price || 0));
                 break;
             case 'price_high':
                 sorted.sort((a, b) => (b.price || 0) - (a.price || 0));
@@ -178,18 +201,56 @@ export const WebCategory = ({ onNavigate, params }: { onNavigate: (route: string
                 sorted.sort((a, b) => (b.rating || 0) - (a.rating || 0));
                 break;
             default:
-                // Recommended - usually default order or by rating/jobs
                 break;
         }
         return sorted;
     };
 
+    const getSortedCategories = () => {
+        let sorted = [...subCategories];
+
+        // Apply price filter
+        sorted = sorted.filter(cat => {
+            const price = cat.price || cat.basePrice || 0;
+            return price >= appliedMinPrice && price <= appliedMaxPrice;
+        });
+
+        switch (sortBy) {
+            case 'price_low':
+                sorted.sort((a, b) => (a.price || a.basePrice || 0) - (b.price || b.basePrice || 0));
+                break;
+            case 'price_high':
+                sorted.sort((a, b) => (b.price || b.basePrice || 0) - (a.price || a.basePrice || 0));
+                break;
+            case 'rating':
+                sorted.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+                break;
+            default:
+                break;
+        }
+        return sorted;
+    };
+
+    const handleApplyFilters = () => {
+        setAppliedMinPrice(minPrice ? parseInt(minPrice) : 0);
+        setAppliedMaxPrice(maxPrice ? parseInt(maxPrice) : Infinity);
+    };
+
+    const handleClearFilters = () => {
+        setMinPrice('');
+        setMaxPrice('');
+        setAppliedMinPrice(0);
+        setAppliedMaxPrice(Infinity);
+        setSortBy('recommended');
+    };
+
     const sortedVendors = getSortedVendors();
+    const sortedCategories = getSortedCategories();
 
     return (
         <WebLayout onNavigate={onNavigate}>
             <View style={styles.container}>
-                {isLeafCategory && (
+                {(isLeafCategory || hasChildCategories) && (
                     <View style={styles.sidebar}>
                         <Text style={styles.filterTitle}>Filters</Text>
                         <View style={styles.filterSection}>
@@ -217,6 +278,86 @@ export const WebCategory = ({ onNavigate, params }: { onNavigate: (route: string
                                 onPress={() => setSortBy('rating')}
                             >
                                 <Text style={[styles.filterText, sortBy === 'rating' && styles.activeFilterText]}>Rating: High to Low</Text>
+                            </TouchableOpacity>
+                        </View>
+
+                        <View style={styles.filterSection}>
+                            <Text style={styles.filterLabel}>Price Range</Text>
+                            <View style={styles.priceDisplayRow}>
+                                <Text style={styles.priceDisplayText}>₹{minPrice || 0}</Text>
+                                <Text style={styles.priceDisplayText}>₹{maxPrice || 5000}</Text>
+                            </View>
+                            <View style={styles.sliderContainer}>
+                                <input
+                                    type="range"
+                                    min="0"
+                                    max="5000"
+                                    step="50"
+                                    value={minPrice || 0}
+                                    onChange={(e: any) => {
+                                        const val = parseInt(e.target.value);
+                                        if (val < (parseInt(maxPrice) || 5000)) {
+                                            setMinPrice(e.target.value);
+                                        }
+                                    }}
+                                    style={{
+                                        width: '100%',
+                                        height: '6px',
+                                        position: 'absolute',
+                                        background: 'transparent',
+                                        pointerEvents: 'auto',
+                                        zIndex: 2,
+                                        appearance: 'none',
+                                        WebkitAppearance: 'none',
+                                        cursor: 'pointer'
+                                    } as any}
+                                />
+                                <input
+                                    type="range"
+                                    min="0"
+                                    max="5000"
+                                    step="50"
+                                    value={maxPrice || 5000}
+                                    onChange={(e: any) => {
+                                        const val = parseInt(e.target.value);
+                                        if (val > (parseInt(minPrice) || 0)) {
+                                            setMaxPrice(e.target.value);
+                                        }
+                                    }}
+                                    style={{
+                                        width: '100%',
+                                        height: '6px',
+                                        position: 'absolute',
+                                        background: 'transparent',
+                                        pointerEvents: 'auto',
+                                        zIndex: 2,
+                                        appearance: 'none',
+                                        WebkitAppearance: 'none',
+                                        cursor: 'pointer'
+                                    } as any}
+                                />
+                                <View style={styles.sliderTrack} />
+                                <View style={[
+                                    styles.sliderRange,
+                                    {
+                                        left: `${((parseInt(minPrice) || 0) / 5000) * 100}%`,
+                                        right: `${100 - ((parseInt(maxPrice) || 5000) / 5000) * 100}%`
+                                    } as any
+                                ]} />
+                            </View>
+                            <View style={styles.priceLabelsRow}>
+                                <Text style={styles.priceLabelText}>₹0</Text>
+                                <Text style={styles.priceLabelText}>₹2500</Text>
+                                <Text style={styles.priceLabelText}>₹5000</Text>
+                            </View>
+                        </View>
+
+                        <View style={styles.filterButtonsContainer}>
+                            <TouchableOpacity style={styles.applyButton} onPress={handleApplyFilters}>
+                                <Text style={styles.applyButtonText}>Apply Filters</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity style={styles.clearButton} onPress={handleClearFilters}>
+                                <Text style={styles.clearButtonText}>Clear All</Text>
                             </TouchableOpacity>
                         </View>
                     </View>
@@ -274,7 +415,7 @@ export const WebCategory = ({ onNavigate, params }: { onNavigate: (route: string
                         </View>
                     ) : (
                         <View style={styles.subCategoriesGrid}>
-                            {subCategories.map((subCat) => {
+                            {sortedCategories.map((subCat) => {
                                 const isSelected = selectedServices.has(subCat._id || subCat.id);
                                 const isChild = subCat.level === 'child';
 
@@ -500,6 +641,95 @@ const styles = StyleSheet.create({
         borderRadius: borderRadius.s,
     },
     tagText: {
+        ...typography.body,
+        fontSize: 11,
+        color: colors.textSecondary,
+    },
+    priceRangeContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.s,
+        marginTop: spacing.s,
+    },
+    priceInputWrapper: {
+        flex: 1,
+    },
+    priceInputLabel: {
+        ...typography.body,
+        fontSize: 12,
+        color: colors.textSecondary,
+        marginBottom: 4,
+    },
+    priceSeparator: {
+        ...typography.body,
+        color: colors.textSecondary,
+        marginTop: spacing.m,
+    },
+    filterButtonsContainer: {
+        marginTop: spacing.l,
+        gap: spacing.s,
+    },
+    applyButton: {
+        backgroundColor: colors.primary,
+        paddingVertical: spacing.m,
+        paddingHorizontal: spacing.l,
+        borderRadius: borderRadius.m,
+        alignItems: 'center',
+    },
+    applyButtonText: {
+        ...typography.bodyBold,
+        color: colors.white,
+        fontSize: 14,
+    },
+    clearButton: {
+        backgroundColor: 'transparent',
+        paddingVertical: spacing.s,
+        paddingHorizontal: spacing.l,
+        borderRadius: borderRadius.m,
+        alignItems: 'center',
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    clearButtonText: {
+        ...typography.body,
+        color: colors.textSecondary,
+        fontSize: 14,
+    },
+    priceDisplayRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        marginBottom: spacing.s,
+    },
+    priceDisplayText: {
+        ...typography.bodyBold,
+        fontSize: 14,
+        color: colors.primary,
+    },
+    sliderContainer: {
+        height: 30,
+        position: 'relative',
+        justifyContent: 'center',
+    },
+    sliderTrack: {
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        height: 6,
+        backgroundColor: colors.border,
+        borderRadius: 3,
+    },
+    sliderRange: {
+        position: 'absolute',
+        height: 6,
+        backgroundColor: colors.primary,
+        borderRadius: 3,
+    },
+    priceLabelsRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        marginTop: spacing.xs,
+    },
+    priceLabelText: {
         ...typography.body,
         fontSize: 11,
         color: colors.textSecondary,

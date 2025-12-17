@@ -27,6 +27,7 @@ export const WebCheckout = ({ onNavigate, params }: { onNavigate: (route: string
     const [selectedPayment, setSelectedPayment] = useState<'cod' | 'online'>('cod');
     const [showPaymentModal, setShowPaymentModal] = useState(false);
     const [paymentProcessing, setPaymentProcessing] = useState(false);
+    const [bookingLoading, setBookingLoading] = useState(false);
 
     // Payment Modal State
     const [modalMethod, setModalMethod] = useState<'card' | 'upi' | 'netbanking'>('card');
@@ -331,7 +332,10 @@ export const WebCheckout = ({ onNavigate, params }: { onNavigate: (route: string
     };
 
     const processBooking = async () => {
+        if (bookingLoading) return; // Prevent double click
+
         try {
+            setBookingLoading(true);
             const bookingPromises = cartItems.map(item => {
                 // Calculate add-ons total
                 const addonsTotal = (item.addons || []).reduce((sum: number, addon: any) => sum + (Number(addon.price) || 0), 0);
@@ -351,6 +355,7 @@ export const WebCheckout = ({ onNavigate, params }: { onNavigate: (route: string
                     servicePrice: item.price,
                     scheduledDate: selectedDate,
                     scheduledTime: selectedTime,
+                    address: address, // Send address at root level to ensure backend captures it
                     location: {
                         latitude: coordinates?.latitude || 0,
                         longitude: coordinates?.longitude || 0,
@@ -383,6 +388,8 @@ export const WebCheckout = ({ onNavigate, params }: { onNavigate: (route: string
             } else {
                 alert('Error creating booking');
             }
+        } finally {
+            setBookingLoading(false);
         }
     };
 
@@ -618,9 +625,11 @@ export const WebCheckout = ({ onNavigate, params }: { onNavigate: (route: string
                     <TouchableOpacity
                         style={[
                             styles.bookButton,
-                            (!selectedVendor || !selectedDate || !selectedTime || !address) && styles.bookButtonDisabled
+                            (!selectedVendor || !selectedDate || !selectedTime || !address || bookingLoading) && styles.bookButtonDisabled
                         ]}
                         onPress={() => {
+                            if (bookingLoading) return;
+
                             if (!selectedVendor || !selectedDate || !selectedTime) {
                                 alert('Please select vendor, date and time');
                                 return;
@@ -638,9 +647,16 @@ export const WebCheckout = ({ onNavigate, params }: { onNavigate: (route: string
 
                             processBooking();
                         }}
-                        disabled={!selectedVendor || !selectedDate || !selectedTime || !address}
+                        disabled={!selectedVendor || !selectedDate || !selectedTime || !address || bookingLoading}
                     >
-                        <Text style={styles.bookButtonText}>Confirm Booking</Text>
+                        {bookingLoading ? (
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                <ActivityIndicator size="small" color={colors.white} />
+                                <Text style={styles.bookButtonText}>Processing...</Text>
+                            </View>
+                        ) : (
+                            <Text style={styles.bookButtonText}>Confirm Booking</Text>
+                        )}
                     </TouchableOpacity>
                 </View>
             </ScrollView>

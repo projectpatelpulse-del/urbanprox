@@ -1,21 +1,28 @@
 import React, { useEffect } from 'react';
-import { View, StyleSheet, ScrollView, Image, Modal, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, ScrollView, Image, Modal, TouchableOpacity, ActivityIndicator, Linking } from 'react-native';
 import { Card, Text, Button, Chip, Divider, Avatar, TextInput, IconButton, Portal } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { fetchActiveBookings, fetchCompletedBookings, acceptBooking, rejectBooking, updateBookingStatus } from '@/store/slices/bookingSlice';
 import WebLayout from '@/components/WebLayout';
 import { theme } from '@/theme/theme';
+import { bookingAPI } from '@/services/api';
 
 export default function BookingDetail({ route, navigation }: any) {
     const { bookingId } = route.params || {};
     const { activeBookings, completedBookings } = useAppSelector((state) => state.booking);
     const dispatch = useAppDispatch();
 
-    // OTP State
+    // OTP State for starting job
     const [showOtpModal, setShowOtpModal] = React.useState(false);
     const [otp, setOtp] = React.useState('');
     const [verifying, setVerifying] = React.useState(false);
+
+    // OTP State for completing job
+    const [showCompleteOtpModal, setShowCompleteOtpModal] = React.useState(false);
+    const [completionOtp, setCompletionOtp] = React.useState('');
+    const [completingJob, setCompletingJob] = React.useState(false);
+    const [otpError, setOtpError] = React.useState('');
 
     useEffect(() => {
         if (activeBookings.length === 0 && completedBookings.length === 0) {
@@ -57,7 +64,12 @@ export default function BookingDetail({ route, navigation }: any) {
         }
     ];
 
-    const booking = (activeBookings.find((b: any) => b.id === bookingId) || completedBookings.find((b: any) => b.id === bookingId) || mockBookings.find(b => b.id === bookingId)) as any;
+    const reduxBooking = (activeBookings.find((b: any) => b.id === bookingId) || completedBookings.find((b: any) => b.id === bookingId) || mockBookings.find(b => b.id === bookingId)) as any;
+
+    // Local state to handle immediate updates (like completion) before Redux syncs
+    const [completedBookingData, setCompletedBookingData] = React.useState<any>(null);
+
+    const booking = completedBookingData || reduxBooking;
 
     const handleAccept = () => {
         if (booking) {
@@ -123,11 +135,41 @@ export default function BookingDetail({ route, navigation }: any) {
     };
 
     const handleCompleteJob = () => {
-        // Could show photo upload modal here, for now direct complete
-        if (confirm('Are you sure you have completed the work?')) {
-            dispatch(updateBookingStatus({ bookingId: booking.id, status: 'work_completed' }));
-            alert('Job Completed Successfully!');
-            navigation.goBack();
+        // Show OTP modal for service completion
+        setShowCompleteOtpModal(true);
+        setCompletionOtp('');
+        setOtpError('');
+    };
+
+    const verifyCompletionOtp = async () => {
+        if (completionOtp.length !== 6) {
+            setOtpError('Please enter 6-digit OTP');
+            return;
+        }
+
+        setCompletingJob(true);
+        setOtpError('');
+
+        try {
+            const response = await bookingAPI.verifyCompletionOtp(booking.id, completionOtp);
+            if (response.data?.success) {
+                // Update local state immediately to reflect changes (hide info, show banner)
+                if (response.data.data) {
+                    setCompletedBookingData(response.data.data);
+                }
+                setShowCompleteOtpModal(false);
+                // alert('Job Completed Successfully!'); // Optional: removed to be less intrusive since UI updates
+                dispatch(fetchActiveBookings());
+                dispatch(fetchCompletedBookings(1));
+                // navigation.goBack(); // Removed to keep user on the page to see completion status
+            } else {
+                setOtpError(response.data?.message || 'Invalid OTP');
+            }
+        } catch (error: any) {
+            console.error('OTP verification error:', error);
+            setOtpError(error.response?.data?.message || 'Invalid OTP. Please try again.');
+        } finally {
+            setCompletingJob(false);
         }
     };
 
@@ -136,10 +178,21 @@ export default function BookingDetail({ route, navigation }: any) {
             title="Booking Details"
             subtitle={`ID: ${booking.id}`}
             actions={
-                <View style={{ flexDirection: 'row', gap: 12 }}>
-                    <Button mode="outlined" icon="message-text-outline" onPress={() => navigation.navigate('Chat', { bookingId, name: booking.customerName })}>
-                        Chat
-                    </Button>
+                <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+                    {/* Show Chat only for active bookings */}
+                    {!['work_completed', 'completed', 'cancelled', 'rejected'].includes(booking.status) && (
+                        <Button mode="outlined" icon="message-text-outline" onPress={() => navigation.navigate('Chat', { bookingId, name: booking.customerName })}>
+                            Chat
+                        </Button>
+                    )}
+
+                    {/* Show Completed badge for finished jobs */}
+                    {['work_completed', 'completed'].includes(booking.status) && (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#ecfdf5', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: '#10b981' }}>
+                            <MaterialCommunityIcons name="check-circle" size={20} color="#10b981" />
+                            <Text style={{ color: '#10b981', fontWeight: '700', marginLeft: 8 }}>Service Completed</Text>
+                        </View>
+                    )}
 
                     {booking.status === 'accepted' && (
                         <>
@@ -152,7 +205,7 @@ export default function BookingDetail({ route, navigation }: any) {
                         </>
                     )}
 
-                    {booking.status === 'in_progress' && (
+                    {['confirmed', 'on_the_way', 'arrived', 'work_started', 'in_progress'].includes(booking.status) && (
                         <Button mode="contained" buttonColor="#10b981" onPress={handleCompleteJob}>
                             Complete Job
                         </Button>
@@ -201,22 +254,43 @@ export default function BookingDetail({ route, navigation }: any) {
                                     booking.items.map((item: any, index: number) => (
                                         <View key={index} style={styles.itemRow}>
                                             <Text style={styles.itemName}>{item.name} x{item.qty}</Text>
-                                            <Text style={styles.itemPrice}>{item.price}</Text>
+                                            {/* Hide price after service completion */}
+                                            {!['work_completed', 'completed'].includes(booking.status) && (
+                                                <Text style={styles.itemPrice}>{item.price}</Text>
+                                            )}
                                         </View>
                                     ))
                                 ) : (
                                     <View style={styles.itemRow}>
                                         <Text style={styles.itemName}>{booking.serviceName}</Text>
-                                        <Text style={styles.itemPrice}>₹{booking.amount}</Text>
+                                        {/* Hide price after service completion */}
+                                        {!['work_completed', 'completed'].includes(booking.status) && (
+                                            <Text style={styles.itemPrice}>₹{booking.amount}</Text>
+                                        )}
                                     </View>
                                 )}
 
-                                <Divider style={styles.divider} />
+                                {/* Hide total amount after service completion */}
+                                {!['work_completed', 'completed'].includes(booking.status) && (
+                                    <>
+                                        <Divider style={styles.divider} />
+                                        <View style={styles.totalRow}>
+                                            <Text style={styles.totalLabel}>Total Amount</Text>
+                                            <Text style={styles.totalValue}>₹{booking.amount || booking.totalAmount}</Text>
+                                        </View>
+                                    </>
+                                )}
 
-                                <View style={styles.totalRow}>
-                                    <Text style={styles.totalLabel}>Total Amount</Text>
-                                    <Text style={styles.totalValue}>₹{booking.amount || booking.totalAmount}</Text>
-                                </View>
+                                {/* Show Service Completed Banner */}
+                                {['work_completed', 'completed'].includes(booking.status) && (
+                                    <View style={styles.completedBanner}>
+                                        <MaterialCommunityIcons name="check-circle" size={32} color="#10b981" />
+                                        <View style={{ marginLeft: 12 }}>
+                                            <Text style={styles.completedTitle}>Service Completed</Text>
+                                            <Text style={styles.completedSubtitle}>OTP verified successfully</Text>
+                                        </View>
+                                    </View>
+                                )}
                             </Card.Content>
                         </Card>
 
@@ -226,33 +300,29 @@ export default function BookingDetail({ route, navigation }: any) {
                                 <Text style={styles.sectionTitle}>Job Status Timeline</Text>
                                 <View style={styles.timelineContainer}>
                                     {[
-                                        { title: 'Booking Received', time: booking.createdAt, status: 'pending' },
-                                        { title: 'Vendor Accepted', time: booking.acceptedAt, status: 'accepted' },
-                                        { title: 'Job Started', time: booking.startedAt, status: 'in_progress' },
-                                        { title: 'Work Completed', time: booking.completedAt, status: 'completed' }
+                                        { title: 'Booking Received', time: booking.createdAt, statusCheck: ['pending', 'confirmed', 'accepted', 'on_the_way', 'arrived', 'work_started', 'work_completed', 'completed'] },
+                                        { title: 'Vendor Accepted', time: booking.acceptedAt || (booking.status !== 'pending' ? booking.updatedAt : null), statusCheck: ['confirmed', 'accepted', 'on_the_way', 'arrived', 'work_started', 'work_completed', 'completed'] },
+                                        { title: 'Job Started', time: booking.startedAt, statusCheck: ['work_started', 'work_completed', 'completed'] },
+                                        { title: 'Work Completed', time: booking.otpVerifiedAt || booking.completedAt, statusCheck: ['work_completed', 'completed'] }
                                     ].map((step, index, arr) => {
-                                        const isActive = booking.status === step.status ||
-                                            (booking.status === 'in_progress' && (step.status === 'pending' || step.status === 'accepted')) ||
-                                            (booking.status === 'work_completed' && step.status !== 'work_completed'); // Rough logic
-
-                                        // Better logic: mapping statuses to "levels"
-                                        const levels = { pending: 0, accepted: 1, in_progress: 2, work_completed: 3, completed: 3, cancelled: -1 };
-                                        const currentLevel = levels[booking.status as keyof typeof levels] || 0;
-                                        const stepLevel = index;
-                                        const isCompletedStep = currentLevel >= stepLevel;
+                                        // Check if this step is completed based on current status
+                                        const isCompletedStep = step.statusCheck.includes(booking.status);
+                                        const hasTime = !!step.time;
 
                                         return (
                                             <View key={index} style={styles.timelineItem}>
                                                 <View style={styles.timeColumn}>
-                                                    <Text style={styles.timelineTime}>{step.time ? new Date(step.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--'}</Text>
+                                                    <Text style={styles.timelineTime}>
+                                                        {hasTime && isCompletedStep ? new Date(step.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--'}
+                                                    </Text>
                                                 </View>
                                                 <View style={styles.timelineVisual}>
                                                     <View style={[styles.timelineDot, { backgroundColor: isCompletedStep ? '#10b981' : '#cbd5e1' }]} />
-                                                    {index < arr.length - 1 && <View style={[styles.timelineLine, { backgroundColor: currentLevel > stepLevel ? '#10b981' : '#e2e8f0' }]} />}
+                                                    {index < arr.length - 1 && <View style={[styles.timelineLine, { backgroundColor: isCompletedStep ? '#10b981' : '#e2e8f0' }]} />}
                                                 </View>
                                                 <View style={styles.timelineContent}>
                                                     <Text style={[styles.timelineTitle, { color: isCompletedStep ? '#1e293b' : '#94a3b8' }]}>{step.title}</Text>
-                                                    {isCompletedStep && step.time && <Text style={styles.timelineDate}>{new Date(step.time).toLocaleDateString()}</Text>}
+                                                    {isCompletedStep && hasTime && <Text style={styles.timelineDate}>{new Date(step.time).toLocaleDateString()}</Text>}
                                                 </View>
                                             </View>
                                         );
@@ -275,19 +345,58 @@ export default function BookingDetail({ route, navigation }: any) {
                                     </View>
                                 </View>
 
-                                <View style={styles.contactRow}>
-                                    <View style={styles.iconBox}>
-                                        <MaterialCommunityIcons name="map-marker" size={20} color="#6366f1" />
-                                    </View>
-                                    <View>
-                                        <Text style={styles.contactLabel}>Address</Text>
-                                        <Text style={styles.contactValue}>{booking.address || booking.customerLocation?.address}</Text>
-                                    </View>
-                                </View>
+                                {/* Show address only for active bookings, hide after completion */}
+                                {!['work_completed', 'completed'].includes(booking.status) ? (
+                                    <>
+                                        <View style={styles.contactRow}>
+                                            <View style={styles.iconBox}>
+                                                <MaterialCommunityIcons name="phone" size={20} color="#6366f1" />
+                                            </View>
+                                            <View style={{ flex: 1 }}>
+                                                <Text style={styles.contactLabel}>Phone</Text>
+                                                <Text style={styles.contactValue} numberOfLines={1}>{booking.customerPhone}</Text>
+                                            </View>
+                                        </View>
 
-                                <Button mode="outlined" style={{ marginTop: 16, borderColor: '#e2e8f0' }}>
-                                    View on Map
-                                </Button>
+                                        <View style={styles.contactRow}>
+                                            <View style={styles.iconBox}>
+                                                <MaterialCommunityIcons name="map-marker" size={20} color="#6366f1" />
+                                            </View>
+                                            <View style={{ flex: 1 }}>
+                                                <Text style={styles.contactLabel}>Address</Text>
+                                                <Text style={styles.contactValue} numberOfLines={3}>{booking.address || booking.customerLocation?.address || 'Address not available'}</Text>
+                                            </View>
+                                        </View>
+
+                                        <Button
+                                            mode="outlined"
+                                            style={{ marginTop: 16, borderColor: '#e2e8f0' }}
+                                            onPress={() => {
+                                                const addr = booking.address || booking.customerLocation?.address;
+                                                const lat = booking.customerLocation?.latitude;
+                                                const lng = booking.customerLocation?.longitude;
+                                                // Prefer coordinates, fallback to address query
+                                                const query = (lat && lng && (lat !== 0 || lng !== 0))
+                                                    ? `${lat},${lng}`
+                                                    : encodeURIComponent(addr || '');
+
+                                                if (query) {
+                                                    Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${query}`);
+                                                }
+                                            }}
+                                        >
+                                            View on Map
+                                        </Button>
+                                    </>
+                                ) : (
+                                    <View style={[styles.completedBanner, { marginTop: 16 }]}>
+                                        <MaterialCommunityIcons name="shield-check" size={24} color="#10b981" />
+                                        <View style={{ marginLeft: 12, flex: 1 }}>
+                                            <Text style={{ color: '#059669', fontWeight: '600' }}>Details Hidden</Text>
+                                            <Text style={{ color: '#6b7280', fontSize: 12 }}>Customer info hidden after service completion</Text>
+                                        </View>
+                                    </View>
+                                )}
                             </Card.Content>
                         </Card>
                     </View>
@@ -323,6 +432,52 @@ export default function BookingDetail({ route, navigation }: any) {
                                 contentStyle={{ paddingVertical: 4 }}
                             >
                                 Verify & Start Job
+                            </Button>
+                        </View>
+                    </View>
+                </Modal>
+
+                {/* Completion OTP Modal */}
+                <Modal visible={showCompleteOtpModal} transparent animationType="fade" onRequestClose={() => !completingJob && setShowCompleteOtpModal(false)}>
+                    <View style={styles.modalOverlay}>
+                        <View style={styles.otpModalContainer}>
+                            <View style={styles.otpHeader}>
+                                <Text style={styles.otpTitle}>Complete Service</Text>
+                                <IconButton icon="close" onPress={() => !completingJob && setShowCompleteOtpModal(false)} disabled={completingJob} />
+                            </View>
+                            <Text style={styles.otpDesc}>
+                                Ask the customer for the 6-digit completion OTP shown in their booking details.
+                            </Text>
+
+                            <TextInput
+                                mode="outlined"
+                                label="Enter 6-digit OTP"
+                                value={completionOtp}
+                                onChangeText={(text) => {
+                                    setCompletionOtp(text);
+                                    setOtpError('');
+                                }}
+                                keyboardType="number-pad"
+                                maxLength={6}
+                                style={styles.otpInput}
+                                autoFocus
+                                error={!!otpError}
+                            />
+
+                            {otpError ? (
+                                <Text style={{ color: '#ef4444', marginTop: 8, textAlign: 'center' }}>{otpError}</Text>
+                            ) : null}
+
+                            <Button
+                                mode="contained"
+                                onPress={verifyCompletionOtp}
+                                loading={completingJob}
+                                disabled={completingJob}
+                                style={{ marginTop: 16 }}
+                                contentStyle={{ paddingVertical: 4 }}
+                                buttonColor="#10b981"
+                            >
+                                {completingJob ? 'Verifying...' : 'Complete Job'}
                             </Button>
                         </View>
                     </View>
@@ -546,5 +701,26 @@ const styles = StyleSheet.create({
         fontSize: 24,
         letterSpacing: 8,
         textAlign: 'center',
+    },
+    // Service Completed Banner Styles
+    completedBanner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: '#ecfdf5',
+        padding: 16,
+        borderRadius: 12,
+        marginTop: 16,
+        borderWidth: 1,
+        borderColor: '#10b981',
+    },
+    completedTitle: {
+        fontSize: 18,
+        fontWeight: '700',
+        color: '#10b981',
+    },
+    completedSubtitle: {
+        fontSize: 14,
+        color: '#059669',
+        marginTop: 2,
     },
 });

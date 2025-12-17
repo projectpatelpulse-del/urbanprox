@@ -108,15 +108,18 @@ class SocketService {
         serviceName: data.serviceName,
         customerName: data.customerName,
         totalAmount: data.amount,
-        customerLocation: data.location,
-        scheduledTime: 'Now',
-        distance: 2.5, // Mock distance for now
+        customerLocation: {
+          ...(data.location || {}),
+          address: data.customerAddress || data.location?.address || 'Address not available'
+        },
+        scheduledTime: data.scheduledTime || 'Now',
+        distance: 2.5, // Mock distance for now (can be calculated if vendor loc known)
         expiresAt: data.expiresAt,
         customerId: data.customerId || 'unknown',
         customerPhone: data.customerPhone || '',
         serviceId: data.serviceId || '',
         serviceVariants: [],
-        scheduledDate: 'Today',
+        scheduledDate: data.scheduledDate || 'Today',
         estimatedDuration: 60,
         customerRating: 4.5,
         priority: 'normal'

@@ -29,6 +29,8 @@ const STATUS_CONFIG: any = {
 export const WebBookingDetail: React.FC<WebBookingDetailProps> = ({ onNavigate, params }) => {
     const [booking, setBooking] = useState<any>(params.booking || null);
     const [loading, setLoading] = useState(!params.booking);
+    const [otpData, setOtpData] = useState<{ otp: string, bookingId: string } | null>(null);
+    const [otpLoading, setOtpLoading] = useState(false);
 
     useEffect(() => {
         if (!booking && params.bookingId) {
@@ -48,6 +50,28 @@ export const WebBookingDetail: React.FC<WebBookingDetailProps> = ({ onNavigate, 
             console.error('Error fetching booking details:', error);
         } finally {
             setLoading(false);
+        }
+    };
+
+    // Fetch OTP for active bookings
+    useEffect(() => {
+        if (booking && ['pending', 'accepted', 'confirmed', 'on_the_way', 'arrived', 'work_started', 'waiting_vendor_response'].includes(booking.status)) {
+            fetchOtp();
+        }
+    }, [booking]);
+
+    const fetchOtp = async () => {
+        if (!booking?._id) return;
+        try {
+            setOtpLoading(true);
+            const response = await api.getBookingOtp(booking._id);
+            if (response.success && response.data) {
+                setOtpData(response.data);
+            }
+        } catch (error) {
+            console.error('Error fetching OTP:', error);
+        } finally {
+            setOtpLoading(false);
         }
     };
 
@@ -209,6 +233,41 @@ export const WebBookingDetail: React.FC<WebBookingDetailProps> = ({ onNavigate, 
                             </View>
                         )}
 
+
+                        {/* OTP Card - Show for active bookings */}
+                        {otpData && !['work_completed', 'completed'].includes(booking.status) && (
+                            <View style={styles.otpCard}>
+                                <View style={styles.otpCardHeader}>
+                                    <Ionicons name="key-outline" size={24} color={colors.primary} />
+                                    <Text style={styles.otpCardTitle}>Service Completion OTP</Text>
+                                </View>
+                                <Text style={styles.otpCode}>{otpData.otp}</Text>
+                                <Text style={styles.otpHint}>
+                                    Share this OTP with the vendor when service is complete
+                                </Text>
+                                <View style={styles.bookingIdRow}>
+                                    <Text style={styles.bookingIdLabel}>Booking ID:</Text>
+                                    <Text style={styles.bookingIdValue}>{otpData.bookingId}</Text>
+                                </View>
+                            </View>
+                        )}
+
+                        {/* Service Completed Banner */}
+                        {['work_completed', 'completed'].includes(booking.status) && (
+                            <View style={styles.completedCard}>
+                                <View style={styles.completedHeader}>
+                                    <Ionicons name="checkmark-circle" size={32} color={colors.success} />
+                                    <Text style={styles.completedTitle}>Service Completed</Text>
+                                </View>
+                                <Text style={styles.completedSubtitle}>
+                                    Your service has been marked as completed. Thank you for using our platform!
+                                </Text>
+                                <TouchableOpacity style={styles.ratingButton}>
+                                    <Ionicons name="star-outline" size={18} color={colors.primary} />
+                                    <Text style={styles.ratingButtonText}>Rate Service</Text>
+                                </TouchableOpacity>
+                            </View>
+                        )}
 
                         {/* Action Card */}
                         <View style={styles.card}>
@@ -521,6 +580,102 @@ const styles = StyleSheet.create({
     outlineButtonText: {
         color: colors.text,
         fontWeight: '600',
-    }
-
+    },
+    // OTP Card Styles
+    otpCard: {
+        backgroundColor: '#F0FDF4', // Light green background
+        borderRadius: borderRadius.xl,
+        padding: spacing.l,
+        borderWidth: 2,
+        borderColor: colors.success,
+        marginBottom: spacing.l,
+    },
+    otpCardHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.s,
+        marginBottom: spacing.m,
+    },
+    otpCardTitle: {
+        ...typography.h3,
+        fontSize: 16,
+        color: colors.success,
+    },
+    otpCode: {
+        fontSize: 48,
+        fontWeight: '800',
+        letterSpacing: 12,
+        textAlign: 'center',
+        color: colors.text,
+        marginVertical: spacing.m,
+        fontFamily: 'monospace',
+    },
+    otpHint: {
+        textAlign: 'center',
+        color: colors.textSecondary,
+        fontSize: 14,
+        marginBottom: spacing.m,
+    },
+    bookingIdRow: {
+        flexDirection: 'row',
+        justifyContent: 'center',
+        alignItems: 'center',
+        gap: spacing.s,
+        paddingTop: spacing.m,
+        borderTopWidth: 1,
+        borderTopColor: colors.success + '30',
+    },
+    bookingIdLabel: {
+        color: colors.textSecondary,
+        fontSize: 14,
+    },
+    bookingIdValue: {
+        fontWeight: '700',
+        fontSize: 14,
+        color: colors.text,
+        fontFamily: 'monospace',
+    },
+    // Service Completed Styles
+    completedCard: {
+        backgroundColor: '#F0FDF4',
+        borderRadius: borderRadius.xl,
+        padding: spacing.xl,
+        borderWidth: 1,
+        borderColor: colors.success,
+        marginBottom: spacing.l,
+        alignItems: 'center',
+    },
+    completedHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.m,
+        marginBottom: spacing.m,
+    },
+    completedTitle: {
+        ...typography.h3,
+        fontSize: 22,
+        color: colors.success,
+    },
+    completedSubtitle: {
+        textAlign: 'center',
+        color: colors.text,
+        fontSize: 16,
+        marginBottom: spacing.l,
+    },
+    ratingButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: colors.white,
+        borderWidth: 1,
+        borderColor: colors.primary,
+        paddingHorizontal: spacing.l,
+        paddingVertical: spacing.m,
+        borderRadius: borderRadius.m,
+        gap: 8,
+    },
+    ratingButtonText: {
+        color: colors.primary,
+        fontWeight: '700',
+        fontSize: 16,
+    },
 });

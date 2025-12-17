@@ -273,9 +273,23 @@ export const WebBookings = ({ onNavigate }: { onNavigate: (route: string, params
                                     `You don't have any ${activeTab.toLowerCase()} bookings yet.`}
                             </Text>
                             {activeTab === 'Ongoing' && (
-                                <TouchableOpacity style={styles.bookNowButton} onPress={() => onNavigate('home')}>
-                                    <Text style={styles.bookNowText}>Book a Service</Text>
-                                </TouchableOpacity>
+                                <>
+                                    <TouchableOpacity style={styles.bookNowButton} onPress={() => onNavigate('home')}>
+                                        <Text style={styles.bookNowText}>Book a Service</Text>
+                                    </TouchableOpacity>
+
+                                    {/* Hint if History has items */}
+                                    {bookings.filter(b => b.status === 'work_completed' || b.status === 'completed').length > 0 && (
+                                        <TouchableOpacity
+                                            style={{ marginTop: spacing.l }}
+                                            onPress={() => setActiveTab('History')}
+                                        >
+                                            <Text style={{ color: colors.primary, fontWeight: '600' }}>
+                                                View {bookings.filter(b => b.status === 'work_completed' || b.status === 'completed').length} completed bookings in History
+                                            </Text>
+                                        </TouchableOpacity>
+                                    )}
+                                </>
                             )}
                         </View>
                     ) : (

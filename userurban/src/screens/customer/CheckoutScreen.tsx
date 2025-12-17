@@ -260,6 +260,7 @@ export const CheckoutScreen = ({ navigation }: any) => {
                     servicePrice: item.price,
                     scheduledDate: selectedDate,
                     scheduledTime: selectedTime,
+                    address: address, // Send address at root level to ensure backend captures it
                     location: {
                         latitude: coordinates?.latitude || 0,
                         longitude: coordinates?.longitude || 0,
@@ -271,7 +272,7 @@ export const CheckoutScreen = ({ navigation }: any) => {
                     paymentMethod: selectedPayment,
                     paymentStatus: selectedPayment === 'online' ? 'paid' : 'pending' // Mock payment success
                 };
-                return api.createBooking(bookingData);
+                return api.createBooking(bookingData as any);
             });
 
             const responses = await Promise.all(bookingPromises);
@@ -296,6 +297,8 @@ export const CheckoutScreen = ({ navigation }: any) => {
     };
 
     const handlePlaceOrder = async () => {
+        if (bookingLoading) return; // Prevent double click
+
         if (!selectedVendor || !selectedDate || !selectedTime) {
             Alert.alert('Missing Information', 'Please select a professional, date, and time.');
             return;

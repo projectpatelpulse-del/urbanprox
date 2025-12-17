@@ -176,6 +176,9 @@ export const bookingAPI = {
 
   addCustomerSignature: (bookingId: string, signature: string) =>
     apiClient.post<Booking>(`/bookings/${bookingId}/signature`, { signature }),
+
+  verifyCompletionOtp: (bookingId: string, otp: string) =>
+    apiClient.post<Booking>(`/bookings/${bookingId}/verify-otp`, { otp }),
 };
 
 // Chat API
