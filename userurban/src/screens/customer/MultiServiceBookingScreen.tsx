@@ -10,7 +10,7 @@ import { useCart } from '../../context/CartContext';
 export const MultiServiceBookingScreen = ({ route, navigation }: any) => {
     const { colors } = useTheme();
     const { addToCart } = useCart();
-    const { services, addons } = route.params || { services: [], addons: [] };
+    const { services, addons, categoryId } = route.params || { services: [], addons: [], categoryId: undefined };
 
     const [selectedAddons, setSelectedAddons] = useState<Set<string>>(new Set());
 
@@ -55,7 +55,8 @@ export const MultiServiceBookingScreen = ({ route, navigation }: any) => {
                 image: service.image ? { uri: service.image } : require('../../../assets/icon.png'),
                 quantity: 1,
                 addons: index === 0 ? selectedAddonItems : [], // Attach addons to first service
-                vendorId: undefined
+                vendorId: undefined,
+                categoryId: categoryId
             });
         });
 

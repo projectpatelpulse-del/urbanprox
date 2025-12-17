@@ -67,16 +67,18 @@ export const WebLayout: React.FC<WebLayoutProps> = ({ children, onNavigate }) =>
                     });
                     SocketService.connect(userId, token);
 
-                    // Check for profile address
-                    if (profile.addresses && profile.addresses.length > 0) {
-                        const defaultAddress = profile.addresses.find((addr: any) => addr.isDefault) || profile.addresses[0];
-                        const addressText = `${defaultAddress.city || defaultAddress.area || defaultAddress.locality || 'Your Location'}`;
-                        setUserAddress(addressText);
-                        AsyncStorage.setItem('user_location', addressText);
-                    } else if (profile.location) {
-                        const locText = profile.location.city || profile.location.area || 'Your Location';
-                        setUserAddress(locText);
-                        AsyncStorage.setItem('user_location', locText);
+                    // Check for profile address only if we don't have a local override
+                    if (!savedLocation) {
+                        if (profile.addresses && profile.addresses.length > 0) {
+                            const defaultAddress = profile.addresses.find((addr: any) => addr.isDefault) || profile.addresses[0];
+                            const addressText = `${defaultAddress.city || defaultAddress.area || defaultAddress.locality || 'Your Location'}`;
+                            setUserAddress(addressText);
+                            AsyncStorage.setItem('user_location', addressText);
+                        } else if (profile.location) {
+                            const locText = profile.location.city || profile.location.area || 'Your Location';
+                            setUserAddress(locText);
+                            AsyncStorage.setItem('user_location', locText);
+                        }
                     }
 
                     // 🔥 4. Setup Firebase Notifications (Web)
@@ -177,27 +179,43 @@ export const WebLayout: React.FC<WebLayoutProps> = ({ children, onNavigate }) =>
             const position = await getCurrentLocation();
             const { latitude, longitude } = position.coords;
 
-            // Get city name from coordinates
-            const locationName = await reverseGeocode(latitude, longitude);
-            setUserAddress(locationName);
+            // 1. Get readable address from coordinates
+            let locationName = await reverseGeocode(latitude, longitude);
 
-            // Save to local storage for persistence
-            await AsyncStorage.setItem('user_location', locationName);
-
-            // If user is authenticated, save this location
+            // 2. If authenticated, SAVE to Database and FETCH updated profile data
             if (isAuthenticated) {
                 try {
-                    await api.updateProfile({
+                    // Update profile with new location
+                    const response = await api.updateProfile({
                         location: {
                             latitude,
                             longitude,
                             city: locationName
                         }
                     });
+
+                    // 3. Use the address FROM THE DATABASE response if available
+                    if (response && response.success && response.data) {
+                        const profile = response.data;
+                        // Prioritize the location data we just saved/received from backend
+                        if (profile.location && profile.location.city) {
+                            locationName = profile.location.city;
+                        } else if (profile.addresses && profile.addresses.length > 0) {
+                            // Fallback to default address if location didn't save correctly (though unlikely)
+                            const defaultAddress = profile.addresses.find((addr: any) => addr.isDefault) || profile.addresses[0];
+                            locationName = defaultAddress.city || defaultAddress.area || locationName;
+                        }
+                        console.log('✅ Address fetched from database:', locationName);
+                    }
                 } catch (error) {
-                    console.log('Could not save location to profile');
+                    console.log('Could not save location to profile, using local geocode');
                 }
             }
+
+            // 4. Update UI and Local Storage with the final confirmed address
+            setUserAddress(locationName);
+            await AsyncStorage.setItem('user_location', locationName);
+
         } catch (error: any) {
             console.error('Error getting location:', error);
             setIsLoadingAddress(false);
@@ -256,33 +274,25 @@ export const WebLayout: React.FC<WebLayoutProps> = ({ children, onNavigate }) =>
                         </TouchableOpacity>
                         <TouchableOpacity style={styles.locationContainer} onPress={handleLocationClick}>
                             <Ionicons name="location-outline" size={20} color={colors.black} />
-                            {!isMobile && (
-                                <>
-                                    <Text style={styles.locationText}>{isLoadingAddress ? 'Loading...' : userAddress}</Text>
-                                    <Ionicons name="chevron-down" size={16} color={colors.textSecondary} />
-                                </>
-                            )}
+                            <Text style={[styles.locationText, isMobile && { maxWidth: 150 }]} numberOfLines={1}>{isLoadingAddress ? 'Loading...' : userAddress}</Text>
+                            {!isMobile && <Ionicons name="chevron-down" size={16} color={colors.textSecondary} />}
                         </TouchableOpacity>
                     </View>
 
-                    <View style={styles.navRight}>
-                        <TouchableOpacity style={styles.navLink} onPress={() => onNavigate?.('home')}>
-                            {isMobile ? (
-                                <Ionicons name="home-outline" size={24} color={colors.text} />
-                            ) : (
-                                <Text style={styles.navLinkText}>Home</Text>
-                            )}
-                        </TouchableOpacity>
-                        <TouchableOpacity style={styles.navLink} onPress={() => onNavigate?.('bookings')}>
-                            {isMobile ? (
-                                <Ionicons name="calendar-outline" size={24} color={colors.text} />
-                            ) : (
-                                <Text style={styles.navLinkText}>Bookings</Text>
-                            )}
-                        </TouchableOpacity>
+                    <View style={[styles.navRight, isMobile && { gap: spacing.s }]}>
+                        {!isMobile && (
+                            <>
+                                <TouchableOpacity style={styles.navLink} onPress={() => onNavigate?.('home')}>
+                                    <Text style={styles.navLinkText}>Home</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity style={styles.navLink} onPress={() => onNavigate?.('bookings')}>
+                                    <Text style={styles.navLinkText}>Bookings</Text>
+                                </TouchableOpacity>
+                            </>
+                        )}
 
-                        {/* Notification Bell */}
-                        <View style={{ position: 'relative', marginRight: 15 }}>
+                        {/* Notification Bell - Keep on Header */}
+                        <View style={{ position: 'relative', marginRight: isMobile ? 0 : 15 }}>
                             <TouchableOpacity onPress={() => setShowNotifications(!showNotifications)}>
                                 <Ionicons name="notifications-outline" size={24} color={colors.text} />
                                 {unreadCount > 0 && (
@@ -291,8 +301,7 @@ export const WebLayout: React.FC<WebLayoutProps> = ({ children, onNavigate }) =>
                                     </View>
                                 )}
                             </TouchableOpacity>
-
-                            {/* Notification Dropdown */}
+                            {/* Dropdown ... */}
                             {showNotifications && (
                                 <View style={styles.notificationDropdown}>
                                     <View style={styles.notificationHeader}>
@@ -325,12 +334,17 @@ export const WebLayout: React.FC<WebLayoutProps> = ({ children, onNavigate }) =>
                             )}
                         </View>
 
-                        <TouchableOpacity style={styles.navLink} onPress={() => onNavigate?.('cart')}>
-                            <Ionicons name="cart-outline" size={24} color={colors.text} />
-                        </TouchableOpacity>
-                        <TouchableOpacity style={styles.accountIconButton} onPress={handleAccountClick}>
-                            <Ionicons name="person-circle-outline" size={32} color={colors.black} />
-                        </TouchableOpacity>
+                        {!isMobile && (
+                            <TouchableOpacity style={styles.navLink} onPress={() => onNavigate?.('cart')}>
+                                <Ionicons name="cart-outline" size={24} color={colors.text} />
+                            </TouchableOpacity>
+                        )}
+
+                        {!isMobile && (
+                            <TouchableOpacity style={styles.accountIconButton} onPress={handleAccountClick}>
+                                <Ionicons name="person-circle-outline" size={32} color={colors.black} />
+                            </TouchableOpacity>
+                        )}
                     </View>
                 </View>
             </View>
@@ -386,6 +400,27 @@ export const WebLayout: React.FC<WebLayoutProps> = ({ children, onNavigate }) =>
                     </View>
                 </View>
             </ScrollView>
+            {/* Bottom Navigation for Mobile */}
+            {isMobile && (
+                <View style={[styles.bottomNav, { paddingBottom: Platform.OS === 'ios' ? 20 : 10 }]}>
+                    <TouchableOpacity style={styles.bottomNavItem} onPress={() => onNavigate?.('home')}>
+                        <Ionicons name="home-outline" size={24} color={colors.textSecondary} />
+                        <Text style={styles.bottomNavText}>Home</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.bottomNavItem} onPress={() => onNavigate?.('bookings')}>
+                        <Ionicons name="calendar-outline" size={24} color={colors.textSecondary} />
+                        <Text style={styles.bottomNavText}>Bookings</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.bottomNavItem} onPress={() => onNavigate?.('cart')}>
+                        <Ionicons name="cart-outline" size={24} color={colors.textSecondary} />
+                        <Text style={styles.bottomNavText}>Cart</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.bottomNavItem} onPress={handleAccountClick}>
+                        <Ionicons name="person-outline" size={24} color={colors.textSecondary} />
+                        <Text style={styles.bottomNavText}>Account</Text>
+                    </TouchableOpacity>
+                </View>
+            )}
         </View>
     );
 };
@@ -395,6 +430,7 @@ const styles = StyleSheet.create({
         flex: 1,
         backgroundColor: colors.background,
         height: Platform.OS === 'web' ? '100vh' : '100%' as any,
+        overflow: Platform.OS === 'web' ? 'hidden' : undefined, // Prevent horizontal page sway
     },
     navbar: {
         width: '100%',
@@ -626,5 +662,36 @@ const styles = StyleSheet.create({
         textAlign: 'center',
         color: colors.textSecondary,
         fontStyle: 'italic',
+    },
+    bottomNav: {
+        position: 'absolute',
+        bottom: 0,
+        left: 0,
+        right: 0,
+        backgroundColor: colors.white,
+        flexDirection: 'row',
+        justifyContent: 'space-around',
+        alignItems: 'center',
+        paddingVertical: 8,
+        borderTopWidth: 1,
+        borderTopColor: colors.border,
+        elevation: 20,
+        zIndex: 99999,
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: -2 },
+        shadowOpacity: 0.1,
+        shadowRadius: 4,
+    },
+    bottomNavItem: {
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 12,
+        paddingVertical: 4,
+    },
+    bottomNavText: {
+        fontSize: 10,
+        marginTop: 4,
+        color: colors.textSecondary,
+        fontWeight: '500',
     },
 });

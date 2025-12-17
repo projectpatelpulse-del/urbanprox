@@ -23,6 +23,7 @@ export const CategoryScreen = ({ navigation, route }: any) => {
     const [loading, setLoading] = useState(true);
     const [isLeafCategory, setIsLeafCategory] = useState(false);
     const [selectedServices, setSelectedServices] = useState<Set<string>>(new Set());
+    const [mainCategoryId, setMainCategoryId] = useState<string>('');
 
     const toggleService = (serviceId: string) => {
         const newSelected = new Set(selectedServices);
@@ -125,7 +126,7 @@ export const CategoryScreen = ({ navigation, route }: any) => {
             // Get the main category ID by traversing up the hierarchy
             // First, get current category details to find its parent chain
             const currentCat = await api.getCategoryById(categoryId);
-            let mainCategoryId = categoryId;
+            let mainCategoryIdValue = categoryId;
 
             if (currentCat.success && currentCat.data) {
                 // If this category has a parentCategory, traverse up to find the main category
@@ -140,20 +141,21 @@ export const CategoryScreen = ({ navigation, route }: any) => {
                     if (parentCat.success && parentCat.data) {
                         // If parent has no parent, it's the main category
                         if (!parentCat.data.parentCategory) {
-                            mainCategoryId = parentCat.data._id || parentCat.data.id;
+                            mainCategoryIdValue = parentCat.data._id || parentCat.data.id;
                         } else {
                             // Parent has a parent, so grandparent is main category
                             // Extract grandparent ID
-                            mainCategoryId = typeof parentCat.data.parentCategory === 'string'
+                            mainCategoryIdValue = typeof parentCat.data.parentCategory === 'string'
                                 ? parentCat.data.parentCategory
                                 : parentCat.data.parentCategory._id || parentCat.data.parentCategory.id;
                         }
                     }
+                    setMainCategoryId(mainCategoryIdValue);
                 }
             }
 
             // Fetch addons related to the main category only
-            const response = await api.getAddons(mainCategoryId);
+            const response = await api.getAddons(mainCategoryIdValue);
             if (response.success) {
                 setAddons(response.data);
             }
@@ -174,7 +176,8 @@ export const CategoryScreen = ({ navigation, route }: any) => {
             title: item.title || item.name,
             price: price,
             image: item.image ? { uri: item.image } : require('../../../assets/icon.png'),
-            quantity: 1
+            quantity: 1,
+            categoryId: mainCategoryId
         });
     };
 
@@ -201,7 +204,8 @@ export const CategoryScreen = ({ navigation, route }: any) => {
 
             navigation.navigate('MultiServiceBookingScreen', {
                 services: selectedItems,
-                addons: addons // Pass available addons
+                addons: addons, // Pass available addons
+                categoryId: mainCategoryId
             });
             return;
         }
@@ -227,7 +231,8 @@ export const CategoryScreen = ({ navigation, route }: any) => {
             quantity: 1,
             addons: selectedAddonItems,
             // Vendor will be selected in Cart
-            vendorId: undefined
+            vendorId: undefined,
+            categoryId: mainCategoryId
         });
 
         navigation.navigate('CartScreen');
@@ -332,7 +337,7 @@ export const CategoryScreen = ({ navigation, route }: any) => {
                 image={item.image ? { uri: item.image } : require('../../../assets/icon.png')}
                 rating={item.rating || 4.8}
                 price={typeof item.price === 'number' ? `$${item.price}` : item.price}
-                onPress={() => navigation.navigate('ServiceDetailsScreen', { service: item })}
+                onPress={() => navigation.navigate('ServiceDetailsScreen', { service: item, categoryId: mainCategoryId })}
                 onBook={() => handleAddToCart(item)}
             />
         </View>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, ActivityIndicator } from 'react-native';
 import { WebLayout } from './WebLayout';
 import { colors, spacing, typography, shadows, borderRadius, palette } from '../../theme/tokens';
@@ -101,9 +101,11 @@ export const WebBookingDetail: React.FC<WebBookingDetailProps> = ({ onNavigate, 
 
     const statusInfo = STATUS_CONFIG[booking.status] || STATUS_CONFIG.pending;
 
+    const scrollViewRef = useRef<ScrollView>(null);
+
     return (
         <WebLayout onNavigate={onNavigate}>
-            <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
+            <ScrollView ref={scrollViewRef} style={styles.container} contentContainerStyle={styles.contentContainer}>
 
                 {/* Header */}
                 <View style={styles.header}>
@@ -273,12 +275,18 @@ export const WebBookingDetail: React.FC<WebBookingDetailProps> = ({ onNavigate, 
                         <View style={styles.card}>
                             <Text style={styles.cardTitle}>Actions</Text>
 
-                            <TouchableOpacity style={styles.primaryButton}>
+                            <TouchableOpacity
+                                style={styles.primaryButton}
+                                onPress={() => onNavigate('track-job', { bookingId: booking._id })}
+                            >
                                 <Ionicons name="map-outline" size={18} color={colors.white} />
                                 <Text style={styles.primaryButtonText}>Track Job</Text>
                             </TouchableOpacity>
 
-                            <TouchableOpacity style={styles.outlineButton}>
+                            <TouchableOpacity
+                                style={styles.outlineButton}
+                                onPress={() => onNavigate('help')}
+                            >
                                 <Text style={styles.outlineButtonText}>Need Help?</Text>
                             </TouchableOpacity>
 

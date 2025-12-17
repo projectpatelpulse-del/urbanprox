@@ -15,7 +15,7 @@ export const ServiceDetailsScreen = ({ route, navigation }: any) => {
     const { colors, isDark } = useTheme();
 
     // Get service from params or fallback
-    const { service: paramService } = route.params || {};
+    const { service: paramService, categoryId } = route.params || {};
     const service = paramService || {
         id: '1',
         // vendorId should come from the backend service object
@@ -40,7 +40,8 @@ export const ServiceDetailsScreen = ({ route, navigation }: any) => {
                 title: item.title,
                 price: item.price,
                 image: { uri: item.image },
-                quantity: 1
+                quantity: 1,
+                categoryId: categoryId
             });
         } else {
             updateQuantity(item.id, qty + 1);
@@ -67,7 +68,8 @@ export const ServiceDetailsScreen = ({ route, navigation }: any) => {
             title: service.title,
             price: price,
             image: { uri: service.image },
-            quantity: 1
+            quantity: 1,
+            categoryId: categoryId
         });
         navigation.navigate('CartScreen');
     };

@@ -55,7 +55,16 @@ const SPOTLIGHT = [
     { id: '2', title: 'Cleaning', color: '#E3F2FD', icon: 'water-outline', textColor: '#0D47A1' },
     { id: '3', title: 'Plumbing', color: '#FFF3E0', icon: 'construct-outline', textColor: '#E65100' },
     { id: '4', title: 'Electrical', color: '#FFF8E1', icon: 'flash-outline', textColor: '#FF6F00' },
+    { id: '4', title: 'Electrical', color: '#FFF8E1', icon: 'flash-outline', textColor: '#FF6F00' },
     { id: '5', title: 'Smart Home', color: '#E8F5E9', icon: 'home-outline', textColor: '#1B5E20' },
+];
+
+const SALON_SERVICES = [
+    { id: 's1', title: 'Hair Services', category: 'Men\'s Salon' },
+    { id: 's2', title: 'Skin Care', category: 'Beauty' },
+    { id: 's3', title: 'Hair Color', category: 'Salon' },
+    { id: 's4', title: 'Salon for Men', category: 'Grooming' },
+    { id: 's5', title: 'Massage', category: 'Men\'s Salon' },
 ];
 
 const FALLBACK_BANNERS = [
@@ -96,6 +105,9 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
     const [banners, setBanners] = useState<any[]>([]);
     const [testimonials, setTestimonials] = useState<any[]>([]);
     const [webContent, setWebContent] = useState<any>(null);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [searchSuggestions, setSearchSuggestions] = useState<any[]>([]);
+    const [showSearchSuggestions, setShowSearchSuggestions] = useState(false);
 
     const offersScrollRef = useRef<ScrollView>(null);
     const [currentOfferIndex, setCurrentOfferIndex] = useState(0);
@@ -109,6 +121,73 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
 
     const applianceScrollRef = useRef<ScrollView>(null);
     const [applianceScrollIndex, setApplianceScrollIndex] = useState(0);
+
+    const handleSearch = (text: string) => {
+        setSearchQuery(text);
+        if (text.length < 2) {
+            setSearchSuggestions([]);
+            setShowSearchSuggestions(false);
+            return;
+        }
+
+        const query = text.toLowerCase();
+        const results: any[] = [];
+        const seenNames = new Set();
+
+        // 1. Categories (API or Static)
+        const catsToSearch = categories.length > 0 ? categories : CATEGORIES;
+        catsToSearch.forEach(cat => {
+            if (cat.name.toLowerCase().includes(query) && !seenNames.has(cat.name)) {
+                results.push({ ...cat, type: 'category', searchLabel: cat.name });
+                seenNames.add(cat.name);
+            }
+        });
+
+        // 2. Services (Cleaning)
+        CLEANING_SERVICES.forEach(item => {
+            if (item.title.toLowerCase().includes(query) && !seenNames.has(item.title)) {
+                results.push({ ...item, type: 'service', searchLabel: item.title, category: 'Cleaning' });
+                seenNames.add(item.title);
+            }
+        });
+        // 3. Services (Appliance)
+        APPLIANCE_SERVICES.forEach(item => {
+            if (item.title.toLowerCase().includes(query) && !seenNames.has(item.title)) {
+                results.push({ ...item, type: 'service', searchLabel: item.title, category: 'Appliance Repair' });
+                seenNames.add(item.title);
+            }
+        });
+        // 4. Services (Home Repair)
+        HOME_REPAIR_SERVICES.forEach(item => {
+            if (item.title.toLowerCase().includes(query) && !seenNames.has(item.title)) {
+                results.push({ ...item, type: 'service', searchLabel: item.title, category: 'Home Repair' });
+                seenNames.add(item.title);
+            }
+        });
+
+
+
+        // 5. Salon Services (Static)
+        SALON_SERVICES.forEach(item => {
+            if (item.title.toLowerCase().includes(query) && !seenNames.has(item.title)) {
+                results.push({ ...item, type: 'service', searchLabel: item.title, category: item.category });
+                seenNames.add(item.title);
+            }
+        });
+
+        setSearchSuggestions(results.slice(0, 6));
+        setShowSearchSuggestions(true);
+    };
+
+    const handleSelectSuggestion = (item: any) => {
+        setSearchQuery(item.searchLabel);
+        setShowSearchSuggestions(false);
+        if (item.type === 'category') {
+            onNavigate('category', { categoryId: item.id || item._id, categoryName: item.name });
+        } else {
+            onNavigate('category', { categoryName: 'Search Results', searchQuery: item.searchLabel });
+        }
+    };
 
     // Helper to map category names to icons
     const getCategoryIcon = (categoryName: string) => {
@@ -362,6 +441,21 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
             try {
                 const response = await api.getWebContent('home');
                 if (response.success && response.data) {
+                    // Patch Deep Cleaning Image if broken
+                    const patchImage = (obj: any) => {
+                        if (!obj) return;
+                        if (typeof obj === 'object') {
+                            if (obj.title === 'Deep Cleaning' || obj.name === 'Deep Cleaning') {
+                                obj.image = 'https://images.unsplash.com/photo-1581578731117-104f8a746950?w=800';
+                            }
+                            if (Array.isArray(obj)) {
+                                obj.forEach(patchImage);
+                            } else {
+                                Object.values(obj).forEach(patchImage);
+                            }
+                        }
+                    };
+                    patchImage(response.data);
                     setWebContent(response.data);
                 }
             } catch (e) {
@@ -434,143 +528,355 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
                 )}
 
                 {/* Hero Section */}
-                <View style={styles.heroBackground}>
-                    <View style={[styles.heroContainer, isMobile && { flexDirection: 'column', gap: spacing.l, paddingVertical: spacing.l }]}>
-                        <Animated.View style={[styles.heroContent, { opacity: fadeAnim }, isMobile && { alignItems: 'center', width: '100%', paddingRight: 0 }]}>
+                <View style={[styles.heroBackground, { zIndex: 10 }]}>
+                    <View style={[styles.heroContainer, {
+                        flexDirection: 'row', // Always row, sidebar hidden on mobile
+                        paddingTop: isMobile ? 16 : 0,
+                        paddingHorizontal: isMobile ? 16 : 32,
+                        alignItems: 'center',
+                        gap: isMobile ? 12 : 48,
+                    }]}>
+                        <View style={[styles.heroContent, isMobile && { alignItems: 'center', paddingRight: 0, width: '100%' }]}>
                             <View style={styles.qualityBadge}>
-                                <Ionicons name="star" size={12} color={colors.white} />
+                                <Ionicons name="star" size={14} color={colors.white} />
                                 <Text style={styles.qualityBadgeText}>4.8/5 Rated Professionals</Text>
                             </View>
+                            <Text style={[styles.heroTitle, isMobile && { fontSize: 32, lineHeight: 40, textAlign: 'center' }]}>
+                                {webContent?.hero?.title || "Home services at your doorstep"}
+                            </Text>
+                            <Text style={[styles.heroSubtitle, isMobile && { fontSize: 16, textAlign: 'center' }]}>
+                                {webContent?.hero?.subtitle || "Hygienic, Safe & Insured"}
+                            </Text>
 
-                            <Text style={[styles.heroTitle, isMobile && { fontSize: 36, lineHeight: 42, textAlign: 'center' }]}>{webContent?.hero?.title || "Home services at your doorstep"}</Text>
-                            <Text style={[styles.heroSubtitle, isMobile && { fontSize: 18, textAlign: 'center' }]}>{webContent?.hero?.subtitle || "Hygenic, Safe & Insured"}</Text>
-
-                            <View style={[styles.featuresRow, isMobile && { justifyContent: 'center', flexWrap: 'wrap' }]}>
-                                <View style={styles.featureItem}>
-                                    <Ionicons name="shield-checkmark" size={18} color={colors.success} />
-                                    <Text style={styles.featureText}>Verified Pros</Text>
-                                </View>
-                                <View style={styles.featureItem}>
-                                    <Ionicons name="time" size={18} color={colors.success} />
-                                    <Text style={styles.featureText}>On-Time</Text>
-                                </View>
-                                <View style={styles.featureItem}>
-                                    <Ionicons name="wallet" size={18} color={colors.success} />
-                                    <Text style={styles.featureText}>Transparent Pricing</Text>
-                                </View>
-                            </View>
-
-                            <View style={[styles.searchBox, isMobile && { width: '100%' }]}>
-                                <Ionicons name="search" size={24} color={colors.textSecondary} style={styles.searchIcon} />
-                                <TextInput
-                                    placeholder="Search for 'AC Service', 'Cleaning'..."
-                                    placeholderTextColor={colors.textSecondary}
-                                    style={[styles.searchInput, Platform.OS === 'web' && ({ outlineStyle: 'none' } as any)]}
-                                    onSubmitEditing={(e: any) => onNavigate('category', { categoryName: 'Search Results', searchQuery: e.nativeEvent.text })}
-                                />
-                            </View>
-                            <View style={[styles.trendingContainer, isMobile && { justifyContent: 'center' }]}>
-                                <Text style={styles.trendingLabel}>Trending:</Text>
-                                {(webContent?.hero?.trendingTags?.length > 0 ? webContent.hero.trendingTags : ['AC Repair', 'Cleaning', 'Painting', 'Massage']).map((tag: string) => (
-                                    <TouchableOpacity key={tag} style={styles.trendingTag} onPress={() => onNavigate('category', { categoryName: tag })}>
-                                        <Text style={styles.trendingTagText}>{tag}</Text>
-                                    </TouchableOpacity>
-                                ))}
-                            </View>
-                        </Animated.View>
-
-                        <View style={[styles.heroImageContainer, isMobile && { width: '100%', height: 300 }]}>
-                            <Image
-                                source={{ uri: webContent?.hero?.image || 'https://res.cloudinary.com/urbanclap/image/upload/t_high_res_template,q_auto:low,f_auto/dpr_2,fl_progressive:steep,q_auto:low,f_auto,c_limit/images/growth/home-screen/1696852847761-574450.jpeg' }}
-                                style={styles.heroImage as any}
-                                resizeMode="cover"
-                            />
-                        </View>
-                    </View>
-                </View>
-
-                {/* Categories Grid */}
-                <View style={[styles.section, { backgroundColor: colors.surface }]}>
-                    <Text style={styles.sectionTitle}>All Categories</Text>
-                    <View style={styles.gridContainer}>
-                        {(showAllCategories ? categories : categories.slice(0, 11)).map((cat) => (
-                            <Pressable
-                                key={cat.id || cat._id}
-                                style={({ hovered }: any) => [
-                                    styles.categoryCard,
-                                    hovered && styles.cardHover
-                                ]}
-                                onPress={() => onNavigate('category', {
-                                    categoryId: cat._id || cat.id,
-                                    categoryName: cat.name
-                                })}
-                            >
-                                <View style={styles.categoryIconContainer}>
+                            {/* Mobile Image: Placed after Subtitle */}
+                            {isMobile && (
+                                <View style={{
+                                    width: '100%',
+                                    aspectRatio: 1.2,
+                                    marginVertical: 8,
+                                    backgroundColor: 'transparent'
+                                }}>
                                     <Image
-                                        source={{ uri: getCategoryIcon(cat.name) }}
-                                        style={styles.categoryIcon}
+                                        source={{ uri: webContent?.hero?.image || 'https://res.cloudinary.com/urbanclap/image/upload/t_high_res_template,q_auto:low,f_auto/dpr_2,fl_progressive:steep,q_auto:low,f_auto,c_limit/images/growth/home-screen/1696852847761-574450.jpeg' }}
+                                        style={{ width: '100%', height: '100%' }}
                                         resizeMode="contain"
                                     />
                                 </View>
-                                <Text style={styles.categoryName}>{cat.name}</Text>
-                            </Pressable>
-                        ))}
-                        {!showAllCategories && categories.length > 11 && (
-                            <Pressable
-                                style={({ hovered }: any) => [
-                                    styles.categoryCard,
-                                    hovered && styles.cardHover
-                                ]}
-                                onPress={() => setShowAllCategories(true)}
-                            >
-                                <View style={styles.categoryIconContainer}>
-                                    <Ionicons name="apps-outline" size={28} color={colors.primary} />
+                            )}
+
+                            {/* Badges: Hidden on Mobile */}
+                            {!isMobile && (
+                                <View style={[styles.featuresRow]}>
+                                    <View style={styles.featureItem}><Ionicons name="shield-checkmark" size={20} color={colors.success} /><Text style={styles.featureText}>Verified Pros</Text></View>
+                                    <View style={styles.featureItem}><Ionicons name="time" size={20} color={colors.success} /><Text style={styles.featureText}>On-Time</Text></View>
+                                    <View style={styles.featureItem}><Ionicons name="wallet" size={20} color={colors.success} /><Text style={styles.featureText}>Transparent Pricing</Text></View>
                                 </View>
-                                <Text style={styles.categoryName}>More</Text>
-                            </Pressable>
-                        )}
-                        {showAllCategories && (
-                            <Pressable
-                                style={({ hovered }: any) => [
-                                    styles.categoryCard,
-                                    hovered && styles.cardHover
-                                ]}
-                                onPress={() => setShowAllCategories(false)}
-                            >
-                                <View style={styles.categoryIconContainer}>
-                                    <Ionicons name="chevron-up-outline" size={28} color={colors.primary} />
+                            )}
+
+                            <View style={[styles.searchBox, isMobile && { width: '100%', padding: 10, height: 48 }, { position: 'relative', zIndex: 1000 }]}>
+                                <Ionicons name="search" size={isMobile ? 18 : 24} color={colors.textSecondary} style={styles.searchIcon} />
+                                <TextInput
+                                    placeholder="Search for 'AC Service', 'Cleaning'..."
+                                    placeholderTextColor={colors.textSecondary}
+                                    style={[styles.searchInput, Platform.OS === 'web' && ({ outlineStyle: 'none' } as any), isMobile && { fontSize: 14 }]}
+                                    value={searchQuery}
+                                    onChangeText={handleSearch}
+                                    onSubmitEditing={(e) => {
+                                        setShowSearchSuggestions(false);
+                                        onNavigate('category', { categoryName: 'Search Results', searchQuery: searchQuery });
+                                    }}
+                                />
+                                {showSearchSuggestions && searchSuggestions.length > 0 && (
+                                    <View style={{
+                                        position: 'absolute',
+                                        top: isMobile ? 48 : 60,
+                                        left: 0,
+                                        right: 0,
+                                        backgroundColor: 'white',
+                                        borderRadius: 8,
+                                        padding: 8,
+                                        ...shadows.medium,
+                                        zIndex: 1001,
+                                        maxHeight: 300,
+                                    }}>
+                                        {searchSuggestions.map((item, index) => (
+                                            <TouchableOpacity
+                                                key={index}
+                                                style={{
+                                                    paddingVertical: 12,
+                                                    paddingHorizontal: 8,
+                                                    borderBottomWidth: index === searchSuggestions.length - 1 ? 0 : 1,
+                                                    borderBottomColor: colors.border,
+                                                    flexDirection: 'row',
+                                                    alignItems: 'center'
+                                                }}
+                                                onPress={() => handleSelectSuggestion(item)}
+                                            >
+                                                <Ionicons
+                                                    name={item.type === 'category' ? "grid-outline" : "construct-outline"}
+                                                    size={18}
+                                                    color={colors.textSecondary}
+                                                    style={{ marginRight: 12 }}
+                                                />
+                                                <View>
+                                                    <Text style={{ fontSize: 14, color: colors.text, fontWeight: '500' }}>{item.searchLabel}</Text>
+                                                    {item.type === 'service' && (
+                                                        <Text style={{ fontSize: 12, color: colors.textSecondary }}>in {item.category}</Text>
+                                                    )}
+                                                </View>
+                                                <Ionicons name="arrow-forward-circle-outline" size={20} color={colors.primary} style={{ marginLeft: 'auto' }} />
+                                            </TouchableOpacity>
+                                        ))}
+                                    </View>
+                                )}
+                            </View>
+
+                            {!isMobile && (
+                                <View style={styles.trendingContainer}>
+                                    <Text style={styles.trendingLabel}>Trending:</Text>
+                                    {['AC Repair', 'Cleaning', 'Painting', 'Salon for Women'].map((tag: string) => (
+                                        <TouchableOpacity key={tag} style={styles.trendingTag} onPress={() => onNavigate('category', { categoryName: tag })}>
+                                            <Text style={styles.trendingTagText}>{tag}</Text>
+                                        </TouchableOpacity>
+                                    ))}
                                 </View>
-                                <Text style={styles.categoryName}>Less</Text>
-                            </Pressable>
+                            )}
+                        </View>
+
+                        {/* Desktop Image Sidebar: Hidden on Mobile */}
+                        {!isMobile && (
+                            <View style={[styles.heroImageContainer]}>
+                                <Image
+                                    source={{ uri: webContent?.hero?.image || 'https://res.cloudinary.com/urbanclap/image/upload/t_high_res_template,q_auto:low,f_auto/dpr_2,fl_progressive:steep,q_auto:low,f_auto,c_limit/images/growth/home-screen/1696852847761-574450.jpeg' }}
+                                    style={[styles.heroImage]}
+                                    resizeMode="contain"
+                                />
+                            </View>
                         )}
                     </View>
+                </View>
+
+                <View style={[styles.section, { backgroundColor: colors.surface, paddingBottom: spacing.l }, isMobile && { paddingTop: 20 }]}>
+                    <Text style={styles.sectionTitle}>All Categories</Text>
+                    {isMobile ? (
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 16, paddingHorizontal: 16 }}>
+                            {(showAllCategories ? categories : categories.slice(0, 7)).map((cat) => (
+                                <Pressable
+                                    key={cat.id || cat._id}
+                                    style={{
+                                        width: '47%', // Wider card
+                                        backgroundColor: '#FFFFFF', // White background
+                                        borderRadius: 20, // Rounded corners
+                                        paddingVertical: 24, // Taller card
+                                        paddingHorizontal: 12,
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        marginBottom: 16,
+                                        shadowColor: "#000",
+                                        shadowOffset: { width: 0, height: 2 },
+                                        shadowOpacity: 0.08,
+                                        shadowRadius: 8,
+                                        elevation: 3,
+                                    }}
+                                    onPress={() => onNavigate('category', {
+                                        categoryId: cat._id || cat.id,
+                                        categoryName: cat.name
+                                    })}
+                                >
+                                    <View style={{ marginBottom: 12, width: 56, height: 56, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F5F5F5', borderRadius: 28 }}>
+                                        <Image
+                                            source={{ uri: getCategoryIcon(cat.name) }}
+                                            style={{ width: 32, height: 32 }}
+                                            resizeMode="contain"
+                                        />
+                                    </View>
+                                    <Text
+                                        style={{
+                                            fontSize: 14,
+                                            fontWeight: '600',
+                                            textAlign: 'center',
+                                            color: colors.text,
+                                            lineHeight: 18
+                                        }}
+                                        numberOfLines={2}
+                                    >
+                                        {cat.name}
+                                    </Text>
+                                </Pressable>
+                            ))}
+                            {!showAllCategories ? (
+                                <Pressable
+                                    style={{
+                                        width: '47%',
+                                        backgroundColor: '#FFFFFF',
+                                        borderRadius: 20,
+                                        paddingVertical: 24,
+                                        paddingHorizontal: 12,
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        marginBottom: 16,
+                                        shadowColor: "#000",
+                                        shadowOffset: { width: 0, height: 2 },
+                                        shadowOpacity: 0.08,
+                                        shadowRadius: 8,
+                                        elevation: 3,
+                                    }}
+                                    onPress={() => setShowAllCategories(true)}
+                                >
+                                    <View style={{ marginBottom: 12, width: 56, height: 56, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F5F5F5', borderRadius: 28 }}>
+                                        <Ionicons name="apps" size={28} color={colors.primary} />
+                                    </View>
+                                    <Text
+                                        style={{
+                                            fontSize: 14,
+                                            fontWeight: '600',
+                                            textAlign: 'center',
+                                            color: colors.primary,
+                                            lineHeight: 18
+                                        }}
+                                    >
+                                        More
+                                    </Text>
+                                </Pressable>
+                            ) : (
+                                <Pressable
+                                    style={{
+                                        width: '47%',
+                                        backgroundColor: '#FFFFFF',
+                                        borderRadius: 20,
+                                        paddingVertical: 24,
+                                        paddingHorizontal: 12,
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        marginBottom: 16,
+                                        shadowColor: "#000",
+                                        shadowOffset: { width: 0, height: 2 },
+                                        shadowOpacity: 0.08,
+                                        shadowRadius: 8,
+                                        elevation: 3,
+                                    }}
+                                    onPress={() => setShowAllCategories(false)}
+                                >
+                                    <View style={{ marginBottom: 12, width: 56, height: 56, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F5F5F5', borderRadius: 28 }}>
+                                        <Ionicons name="chevron-up" size={28} color={colors.primary} />
+                                    </View>
+                                    <Text
+                                        style={{
+                                            fontSize: 14,
+                                            fontWeight: '600',
+                                            textAlign: 'center',
+                                            color: colors.primary,
+                                            lineHeight: 18
+                                        }}
+                                    >
+                                        Show Less
+                                    </Text>
+                                </Pressable>
+                            )}
+                        </View>
+                    ) : (
+                        <View style={styles.gridContainer}>
+                            {(showAllCategories ? categories : categories.slice(0, 11)).map((cat) => (
+                                <Pressable
+                                    key={cat.id || cat._id}
+                                    style={({ hovered }: any) => [
+                                        styles.categoryCard,
+                                        hovered && styles.cardHover
+                                    ]}
+                                    onPress={() => onNavigate('category', {
+                                        categoryId: cat._id || cat.id,
+                                        categoryName: cat.name
+                                    })}
+                                >
+                                    <View style={styles.categoryIconContainer}>
+                                        <Image
+                                            source={{ uri: getCategoryIcon(cat.name) }}
+                                            style={styles.categoryIcon}
+                                            resizeMode="contain"
+                                        />
+                                    </View>
+                                    <Text style={styles.categoryName}>{cat.name}</Text>
+                                </Pressable>
+                            ))}
+                            {!showAllCategories && categories.length > 11 && (
+                                <Pressable
+                                    style={({ hovered }: any) => [
+                                        styles.categoryCard,
+                                        hovered && styles.cardHover
+                                    ]}
+                                    onPress={() => setShowAllCategories(true)}
+                                >
+                                    <View style={styles.categoryIconContainer}>
+                                        <Ionicons name="apps-outline" size={28} color={colors.primary} />
+                                    </View>
+                                    <Text style={styles.categoryName}>More</Text>
+                                </Pressable>
+                            )}
+                            {showAllCategories && (
+                                <Pressable
+                                    style={({ hovered }: any) => [
+                                        styles.categoryCard,
+                                        hovered && styles.cardHover
+                                    ]}
+                                    onPress={() => setShowAllCategories(false)}
+                                >
+                                    <View style={styles.categoryIconContainer}>
+                                        <Ionicons name="chevron-up-outline" size={28} color={colors.primary} />
+                                    </View>
+                                    <Text style={styles.categoryName}>Less</Text>
+                                </Pressable>
+                            )}
+                        </View>
+                    )}
                 </View>
 
                 {/* Spotlight Section */}
                 <View style={styles.section}>
                     <Text style={styles.sectionTitle}>In the Spotlight</Text>
-                    <View style={[styles.spotlightContainer, isMobile && { flexDirection: 'column', alignItems: 'center', width: '100%' }]}>
-                        {(webContent?.spotlight?.length > 0 ? webContent.spotlight : SPOTLIGHT).map((item: any) => (
-                            <Pressable
-                                key={item.id}
-                                style={({ hovered }: any) => [
-                                    styles.spotlightCard,
-                                    { backgroundColor: item.color },
-                                    isMobile && { width: '100%', maxWidth: 350 },
-                                    hovered && styles.cardHover
-                                ]}
-                                onPress={() => onNavigate('category', { categoryName: item.title })}
-                            >
-                                <View style={styles.spotlightIconContainer}>
-                                    <Ionicons name={item.icon as any} size={28} color={item.textColor} />
-                                </View>
-                                <View>
-                                    <Text style={[styles.spotlightTitle, { color: item.textColor }]}>{item.title}</Text>
-                                    <Text style={[styles.spotlightLink, { color: item.textColor }]}>Book Now &gt;</Text>
-                                </View>
-                            </Pressable>
-                        ))}
-                    </View>
+                    {isMobile ? (
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12, paddingHorizontal: 16 }}>
+                            {(webContent?.spotlight?.length > 0 ? webContent.spotlight : SPOTLIGHT).map((item: any) => (
+                                <Pressable
+                                    key={item.id}
+                                    style={[
+                                        styles.spotlightCard,
+                                        { backgroundColor: item.color, width: '45%', height: 160, padding: 12 },
+                                    ]}
+                                    onPress={() => onNavigate('category', { categoryName: item.title })}
+                                >
+                                    <View style={[styles.spotlightIconContainer, { width: 44, height: 44, borderRadius: 22 }]}>
+                                        <Ionicons name={item.icon as any} size={24} color={item.textColor} />
+                                    </View>
+                                    <View>
+                                        <Text style={[styles.spotlightTitle, { color: item.textColor, fontSize: 16 }]}>{item.title}</Text>
+                                        <Text style={[styles.spotlightLink, { color: item.textColor, fontSize: 12 }]}>Book Now &gt;</Text>
+                                    </View>
+                                </Pressable>
+                            ))}
+                        </View>
+                    ) : (
+                        <View style={styles.spotlightContainer}>
+                            {(webContent?.spotlight?.length > 0 ? webContent.spotlight : SPOTLIGHT).map((item: any) => (
+                                <Pressable
+                                    key={item.id}
+                                    style={({ hovered }: any) => [
+                                        styles.spotlightCard,
+                                        { backgroundColor: item.color },
+                                        hovered && styles.cardHover
+                                    ]}
+                                    onPress={() => onNavigate('category', { categoryName: item.title })}
+                                >
+                                    <View style={styles.spotlightIconContainer}>
+                                        <Ionicons name={item.icon as any} size={28} color={item.textColor} />
+                                    </View>
+                                    <View>
+                                        <Text style={[styles.spotlightTitle, { color: item.textColor }]}>{item.title}</Text>
+                                        <Text style={[styles.spotlightLink, { color: item.textColor }]}>Book Now &gt;</Text>
+                                    </View>
+                                </Pressable>
+                            ))}
+                        </View>
+                    )}
                 </View>
 
                 {/* Offers & Discounts */}
@@ -755,51 +1061,79 @@ export const WebHome = ({ onNavigate }: { onNavigate: (route: string, params?: a
                 {/* How it Works */}
                 <View style={styles.section}>
                     <Text style={[styles.sectionTitle, isMobile && { fontSize: 28, marginBottom: spacing.l }]}>How it works</Text>
-                    <View style={[styles.stepsContainer, isMobile && { flexDirection: 'column', gap: spacing.l, marginTop: spacing.l }]}>
-                        <View style={styles.stepItem}>
-                            <View style={styles.stepIconBg}>
-                                <Ionicons name="search" size={32} color={colors.primary} />
+                    {isMobile ? (
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: spacing.l, gap: spacing.l }} style={{ width: '100%', marginTop: spacing.l }}>
+                            <View style={[styles.stepItem, { width: 280, backgroundColor: colors.white, padding: spacing.l, borderRadius: borderRadius.l, ...shadows.small }]}>
+                                <View style={styles.stepIconBg}>
+                                    <Ionicons name="search" size={32} color={colors.primary} />
+                                </View>
+                                <Text style={styles.stepTitle}>Choose a Service</Text>
+                                <Text style={styles.stepText}>Select from over 50+ services.</Text>
                             </View>
-                            <Text style={styles.stepTitle}>Choose a Service</Text>
-                            <Text style={styles.stepText}>Select from over 50+ services.</Text>
-                        </View>
-                        {!isMobile && <View style={styles.stepLine} />}
-                        <View style={styles.stepItem}>
-                            <View style={styles.stepIconBg}>
-                                <Ionicons name="calendar" size={32} color={colors.primary} />
+                            <View style={[styles.stepItem, { width: 280, backgroundColor: colors.white, padding: spacing.l, borderRadius: borderRadius.l, ...shadows.small }]}>
+                                <View style={styles.stepIconBg}>
+                                    <Ionicons name="calendar" size={32} color={colors.primary} />
+                                </View>
+                                <Text style={styles.stepTitle}>Pick a Slot</Text>
+                                <Text style={styles.stepText}>Choose a time that works for you.</Text>
                             </View>
-                            <Text style={styles.stepTitle}>Pick a Slot</Text>
-                            <Text style={styles.stepText}>Choose a time that works for you.</Text>
-                        </View>
-                        {!isMobile && <View style={styles.stepLine} />}
-                        <View style={styles.stepItem}>
-                            <View style={styles.stepIconBg}>
-                                <Ionicons name="happy" size={32} color={colors.primary} />
+                            <View style={[styles.stepItem, { width: 280, backgroundColor: colors.white, padding: spacing.l, borderRadius: borderRadius.l, ...shadows.small }]}>
+                                <View style={styles.stepIconBg}>
+                                    <Ionicons name="happy" size={32} color={colors.primary} />
+                                </View>
+                                <Text style={styles.stepTitle}>Enjoy Service</Text>
+                                <Text style={styles.stepText}>Our professional will do the rest.</Text>
                             </View>
-                            <Text style={styles.stepTitle}>Enjoy Service</Text>
-                            <Text style={styles.stepText}>Our professional will do the rest.</Text>
+                        </ScrollView>
+                    ) : (
+                        <View style={styles.stepsContainer}>
+                            <View style={styles.stepItem}>
+                                <View style={styles.stepIconBg}>
+                                    <Ionicons name="search" size={32} color={colors.primary} />
+                                </View>
+                                <Text style={styles.stepTitle}>Choose a Service</Text>
+                                <Text style={styles.stepText}>Select from over 50+ services.</Text>
+                            </View>
+                            <View style={styles.stepLine} />
+                            <View style={styles.stepItem}>
+                                <View style={styles.stepIconBg}>
+                                    <Ionicons name="calendar" size={32} color={colors.primary} />
+                                </View>
+                                <Text style={styles.stepTitle}>Pick a Slot</Text>
+                                <Text style={styles.stepText}>Choose a time that works for you.</Text>
+                            </View>
+                            <View style={styles.stepLine} />
+                            <View style={styles.stepItem}>
+                                <View style={styles.stepIconBg}>
+                                    <Ionicons name="happy" size={32} color={colors.primary} />
+                                </View>
+                                <Text style={styles.stepTitle}>Enjoy Service</Text>
+                                <Text style={styles.stepText}>Our professional will do the rest.</Text>
+                            </View>
                         </View>
-                    </View>
+                    )}
                 </View>
 
                 {/* Flash Sale Banner */}
-                {(webContent?.flashSale?.isActive !== false) && (
-                    <View style={[styles.section, { paddingVertical: 0, marginTop: spacing.xxl }]}>
-                        <View style={[styles.flashSaleCard, { backgroundColor: colors.primary, justifyContent: 'center' }, isMobile && { flexDirection: 'column', padding: spacing.l }]}>
-                            <View style={{ alignItems: 'center', width: '100%' }}>
-                                <View style={styles.saleTag}>
-                                    <Text style={styles.saleTagText}>FLASHSALE</Text>
-                                </View>
-                                <Text style={[styles.flashSaleTitle, { color: colors.white, textAlign: 'center' }, isMobile && { fontSize: 32 }]}>{webContent?.flashSale?.title || "Save up to 50%"}</Text>
-                                <Text style={[styles.flashSaleSubtitle, { color: 'rgba(255,255,255,0.9)', textAlign: 'center' }, isMobile && { fontSize: 16 }]}>{webContent?.flashSale?.subtitle || "On your first Home Cleaning booking"}</Text>
-                                <View style={styles.timerContainer}>
-                                    <Ionicons name="time-outline" size={16} color={colors.white} />
-                                    <Text style={[styles.flashSaleOffer, { color: colors.white }]}> Ends in 02:14:30</Text>
+                {
+                    (webContent?.flashSale?.isActive !== false) && (
+                        <View style={[styles.section, { paddingVertical: 0, marginTop: spacing.xxl }]}>
+                            <View style={[styles.flashSaleCard, { backgroundColor: colors.primary, justifyContent: 'center' }, isMobile && { flexDirection: 'column', padding: spacing.l }]}>
+                                <View style={{ alignItems: 'center', width: '100%' }}>
+                                    <View style={styles.saleTag}>
+                                        <Text style={styles.saleTagText}>FLASHSALE</Text>
+                                    </View>
+                                    <Text style={[styles.flashSaleTitle, { color: colors.white, textAlign: 'center' }, isMobile && { fontSize: 32 }]}>{webContent?.flashSale?.title || "Save up to 50%"}</Text>
+                                    <Text style={[styles.flashSaleSubtitle, { color: 'rgba(255,255,255,0.9)', textAlign: 'center' }, isMobile && { fontSize: 16 }]}>{webContent?.flashSale?.subtitle || "On your first Home Cleaning booking"}</Text>
+                                    <View style={styles.timerContainer}>
+                                        <Ionicons name="time-outline" size={16} color={colors.white} />
+                                        <Text style={[styles.flashSaleOffer, { color: colors.white }]}> Ends in 02:14:30</Text>
+                                    </View>
                                 </View>
                             </View>
                         </View>
-                    </View>
-                )}
+                    )
+                }
 
                 {/* Appliance Service & Repair Section */}
                 <View style={styles.section}>
@@ -1381,6 +1715,7 @@ const styles = StyleSheet.create({
     },
     serviceCard: {
         width: '100%',
+        maxWidth: '90vw' as any,
         // borderWidth: 1, // Removed border for cleaner look
         // borderColor: colors.border,
     },
@@ -1392,7 +1727,8 @@ const styles = StyleSheet.create({
         maxWidth: 1200,
     },
     reviewCard: {
-        width: 360, // Wider card
+        width: 360,
+        maxWidth: '85vw' as any, // Responsive constraint
         padding: spacing.xxl, // More padding
         backgroundColor: colors.white,
         borderRadius: borderRadius.xl, // More rounded
@@ -1530,6 +1866,7 @@ const styles = StyleSheet.create({
     },
     offerCard: {
         width: 450,
+        maxWidth: '85vw' as any, // Responsive constraint
         height: 250,
         borderRadius: borderRadius.l,
         overflow: 'hidden',

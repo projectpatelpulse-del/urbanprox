@@ -65,27 +65,12 @@ export default function VendorDashboard({ navigation }: any) {
     },
   ];
 
+
+
   useEffect(() => {
     // Load active bookings when screen mounts
     dispatch(fetchActiveBookings());
-
-    // Connect socket for real-time updates (Mobile & Web)
-    const connectSocket = async () => {
-      try {
-        const token = await AsyncStorage.getItem('vendorToken');
-        if (user?.id && token) {
-          console.log('🔌 Vendor Dashboard: Connecting socket...', user.id);
-          // Import dynamically to avoid circular dependencies if any
-          const SocketService = require('@/services/SocketService').default;
-          SocketService.connect(user.id, token);
-        }
-      } catch (error) {
-        console.error('❌ Vendor Dashboard: Socket connection error:', error);
-      }
-    };
-
-    connectSocket();
-  }, [dispatch, user?.id]);
+  }, [dispatch]);
 
   // Auto-reject timer logic for Mobile
   const autoRejectedRef = useRef<Set<string>>(new Set());
@@ -376,7 +361,7 @@ export default function VendorDashboard({ navigation }: any) {
                         >
                           <View style={styles.bookingLeft}>
                             <Text style={styles.bookingCustomer}>{booking.customerName}</Text>
-                            <Text style={styles.bookingService}>{booking.serviceName}</Text>
+                            <Text style={styles.bookingService}>{booking.serviceName || booking.items?.[0]?.name || booking.items?.[0]?.title || 'Service'}</Text>
                             <View style={styles.bookingMetaRow}>
                               <MaterialCommunityIcons
                                 name="calendar-blank-outline"
@@ -639,6 +624,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingBottom: 24,
+    flexGrow: 1,
   },
   innerContent: {
     width: '100%',

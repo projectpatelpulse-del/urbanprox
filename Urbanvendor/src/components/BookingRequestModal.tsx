@@ -82,19 +82,19 @@ export default function BookingRequestModal() {
           <Card style={styles.serviceCard}>
             <Card.Content>
               <View style={styles.serviceHeader}>
-                <Avatar.Icon 
-                  size={50} 
-                  icon={getServiceIcon(currentRequest.serviceName)}
+                <Avatar.Icon
+                  size={50}
+                  icon={getServiceIcon(currentRequest.serviceName || (currentRequest as any).items?.[0]?.name || (currentRequest as any).items?.[0]?.title || '')}
                   style={{ backgroundColor: '#6366f1' }}
                 />
                 <View style={styles.serviceInfo}>
-                  <Title style={styles.serviceName}>{currentRequest.serviceName}</Title>
+                  <Title style={styles.serviceName}>{currentRequest.serviceName || (currentRequest as any).items?.[0]?.name || (currentRequest as any).items?.[0]?.title || 'Service'}</Title>
                   <Text style={styles.serviceAmount}>₹{currentRequest.totalAmount}</Text>
                 </View>
-                <Chip 
-                  mode="flat" 
-                  style={[styles.priorityChip, { 
-                    backgroundColor: currentRequest.priority === 'urgent' ? '#ef4444' : '#10b981' 
+                <Chip
+                  mode="flat"
+                  style={[styles.priorityChip, {
+                    backgroundColor: currentRequest.priority === 'urgent' ? '#ef4444' : '#10b981'
                   }]}
                   textStyle={{ color: '#ffffff', fontWeight: 'bold' }}
                 >
@@ -111,25 +111,25 @@ export default function BookingRequestModal() {
                 <MaterialCommunityIcons name="account" size={24} color="#6366f1" />
                 <Text style={styles.sectionTitle}>Customer Details</Text>
               </View>
-              
+
               <View style={styles.customerInfo}>
                 <View style={styles.infoRow}>
                   <MaterialCommunityIcons name="account-circle" size={20} color="#64748b" />
                   <Text style={styles.infoText}>{currentRequest.customerName}</Text>
                 </View>
-                
+
                 <View style={styles.infoRow}>
                   <MaterialCommunityIcons name="phone" size={20} color="#64748b" />
                   <Text style={styles.infoText}>{currentRequest.customerPhone}</Text>
                 </View>
-                
+
                 <View style={styles.infoRow}>
                   <MaterialCommunityIcons name="map-marker" size={20} color="#64748b" />
                   <Text style={styles.infoText} numberOfLines={2}>
                     {currentRequest.customerLocation.address}
                   </Text>
                 </View>
-                
+
                 <View style={styles.infoRow}>
                   <MaterialCommunityIcons name="map-marker-distance" size={20} color="#64748b" />
                   <Text style={styles.infoText}>{currentRequest.distance.toFixed(1)} km away</Text>
@@ -145,7 +145,7 @@ export default function BookingRequestModal() {
                 <MaterialCommunityIcons name="clipboard-list" size={24} color="#6366f1" />
                 <Text style={styles.sectionTitle}>Service Details</Text>
               </View>
-              
+
               <View style={styles.detailsInfo}>
                 <View style={styles.detailRow}>
                   <Text style={styles.detailLabel}>Date & Time:</Text>
@@ -153,12 +153,12 @@ export default function BookingRequestModal() {
                     {new Date(currentRequest.scheduledDate).toLocaleDateString()} at {currentRequest.scheduledTime}
                   </Text>
                 </View>
-                
+
                 <View style={styles.detailRow}>
                   <Text style={styles.detailLabel}>Duration:</Text>
                   <Text style={styles.detailValue}>{currentRequest.estimatedDuration} mins</Text>
                 </View>
-                
+
                 <View style={styles.detailRow}>
                   <Text style={styles.detailLabel}>Customer Rating:</Text>
                   <View style={styles.ratingContainer}>
@@ -182,7 +182,7 @@ export default function BookingRequestModal() {
             >
               Reject
             </Button>
-            
+
             <Button
               mode="contained"
               onPress={handleAccept}

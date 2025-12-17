@@ -304,6 +304,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 24,
+    flexGrow: 1,
   },
   headerRow: {
     flexDirection: 'row',

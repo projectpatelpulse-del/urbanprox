@@ -121,7 +121,7 @@ export default function BookingList({ navigation }: any) {
                                 <DataTable.Row key={booking.id || index} style={styles.row}>
                                     <DataTable.Cell style={{ flex: 2 }}>
                                         <View>
-                                            <Text style={styles.serviceName}>{booking.serviceName || 'Service'}</Text>
+                                            <Text style={styles.serviceName}>{booking.serviceName || booking.items?.[0]?.name || booking.items?.[0]?.title || 'Service'}</Text>
                                             <Text style={styles.bookingId}>#{booking.id?.substring(0, 8) || '...'}</Text>
                                         </View>
                                     </DataTable.Cell>

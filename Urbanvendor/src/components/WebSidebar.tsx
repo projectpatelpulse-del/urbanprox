@@ -33,12 +33,12 @@ export default function WebSidebar() {
     return (
         <View style={styles.container}>
             {/* Logo Area */}
-            <View style={styles.logoContainer}>
+            <TouchableOpacity style={styles.logoContainer} onPress={() => navigation.navigate('Dashboard')}>
                 <View style={styles.logoIcon}>
                     <MaterialCommunityIcons name="storefront" size={32} color="#ffffff" />
                 </View>
                 <Text style={styles.logoText}>UrbanVendor</Text>
-            </View>
+            </TouchableOpacity>
 
             {/* Navigation Items */}
             <View style={styles.menuContainer}>
@@ -48,7 +48,14 @@ export default function WebSidebar() {
                     return (
                         <TouchableOpacity
                             key={item.route}
-                            onPress={() => navigation.navigate(item.route)}
+                            onPress={() => {
+                                // If we are in a stack screen (like BookingDetail), we might need to navigate to MainTabs first
+                                if (route.name === 'BookingDetail' || route.name === 'Chat') {
+                                    navigation.navigate('MainTabs', { screen: item.route });
+                                } else {
+                                    navigation.navigate(item.route);
+                                }
+                            }}
                             style={styles.menuItemWrapper}
                         >
                             {isActive ? (

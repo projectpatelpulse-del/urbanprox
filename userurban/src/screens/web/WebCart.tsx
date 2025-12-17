@@ -1,11 +1,13 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, useWindowDimensions } from 'react-native';
 import { WebLayout } from './WebLayout';
 import { colors, spacing, typography, borderRadius, shadows } from '../../theme/tokens';
 import { useCart } from '../../context/CartContext';
 
 export const WebCart = ({ onNavigate, params }: { onNavigate: (route: string, params?: any) => void, params?: any }) => {
     const { items, removeFromCart, cartTotal, scheduleAutoClear, cancelAutoClear } = useCart();
+    const { width } = useWindowDimensions();
+    const isMobile = width < 768;
 
     React.useEffect(() => {
         // Cancel any pending clear when user enters cart
@@ -47,8 +49,8 @@ export const WebCart = ({ onNavigate, params }: { onNavigate: (route: string, pa
             <View style={styles.container}>
                 <Text style={styles.pageTitle}>Your Cart</Text>
 
-                <View style={styles.content}>
-                    <View style={styles.itemsList}>
+                <View style={[styles.content, isMobile && { flexDirection: 'column' }]}>
+                    <View style={[styles.itemsList, isMobile && { width: '100%', flex: 0 }]}>
                         {items.length === 0 ? (
                             <Text style={styles.emptyText}>Your cart is empty.</Text>
                         ) : (
@@ -93,7 +95,7 @@ export const WebCart = ({ onNavigate, params }: { onNavigate: (route: string, pa
                         )}
                     </View>
 
-                    <View style={styles.summary}>
+                    <View style={[styles.summary, isMobile && { width: '100%', flex: 0 }]}>
                         <Text style={styles.summaryTitle}>Summary</Text>
                         <View style={styles.summaryRow}>
                             <Text style={styles.summaryLabel}>Subtotal</Text>

@@ -14,9 +14,7 @@ export default function BookingDetail({ route, navigation }: any) {
     const dispatch = useAppDispatch();
 
     // OTP State for starting job
-    const [showOtpModal, setShowOtpModal] = React.useState(false);
-    const [otp, setOtp] = React.useState('');
-    const [verifying, setVerifying] = React.useState(false);
+
 
     // OTP State for completing job
     const [showCompleteOtpModal, setShowCompleteOtpModal] = React.useState(false);
@@ -117,21 +115,9 @@ export default function BookingDetail({ route, navigation }: any) {
     };
 
     const handleStartJob = () => {
-        setShowOtpModal(true);
-    };
-
-    const verifyOtpAndStart = () => {
-        if (otp.length !== 4) {
-            alert('Please enter valid 4-digit OTP');
-            return;
+        if (window.confirm('Are you sure you want to start the job?')) {
+            dispatch(updateBookingStatus({ bookingId: booking.id, status: 'work_started' as any }));
         }
-        setVerifying(true);
-        setTimeout(() => {
-            setVerifying(false);
-            setShowOtpModal(false);
-            dispatch(updateBookingStatus({ bookingId: booking.id, status: 'in_progress' as any }));
-            alert('Job Started!');
-        }, 1500);
     };
 
     const handleCompleteJob = () => {
@@ -173,6 +159,46 @@ export default function BookingDetail({ route, navigation }: any) {
         }
     };
 
+    const isJobCompleted = ['work_completed', 'completed'].includes(booking.status);
+
+    const timelineSection = (
+        <Card style={[styles.card, { marginTop: 24 }]}>
+            <Card.Content>
+                <Text style={styles.sectionTitle}>Job Status Timeline</Text>
+                <View style={styles.timelineContainer}>
+                    {[
+                        { title: 'Booking Received', time: booking.createdAt, statusCheck: ['pending', 'confirmed', 'accepted', 'on_the_way', 'arrived', 'work_started', 'work_completed', 'completed'] },
+                        { title: 'Vendor Accepted', time: booking.acceptedAt || (booking.status !== 'pending' ? booking.updatedAt : null), statusCheck: ['confirmed', 'accepted', 'on_the_way', 'arrived', 'work_started', 'work_completed', 'completed'] },
+                        { title: 'Job Started', time: booking.startedAt, statusCheck: ['work_started', 'work_completed', 'completed'] },
+                        { title: 'Work Completed', time: booking.otpVerifiedAt || booking.completedAt, statusCheck: ['work_completed', 'completed'] }
+                    ].map((step, index, arr) => {
+                        // Check if this step is completed based on current status
+                        const isCompletedStep = step.statusCheck.includes(booking.status);
+                        const hasTime = !!step.time;
+
+                        return (
+                            <View key={index} style={styles.timelineItem}>
+                                <View style={styles.timeColumn}>
+                                    <Text style={styles.timelineTime}>
+                                        {hasTime && isCompletedStep ? new Date(step.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--'}
+                                    </Text>
+                                </View>
+                                <View style={styles.timelineVisual}>
+                                    <View style={[styles.timelineDot, { backgroundColor: isCompletedStep ? '#10b981' : '#cbd5e1' }]} />
+                                    {index < arr.length - 1 && <View style={[styles.timelineLine, { backgroundColor: isCompletedStep ? '#10b981' : '#e2e8f0' }]} />}
+                                </View>
+                                <View style={styles.timelineContent}>
+                                    <Text style={[styles.timelineTitle, { color: isCompletedStep ? '#1e293b' : '#94a3b8' }]}>{step.title}</Text>
+                                    {isCompletedStep && hasTime && <Text style={styles.timelineDate}>{new Date(step.time).toLocaleDateString()}</Text>}
+                                </View>
+                            </View>
+                        );
+                    })}
+                </View>
+            </Card.Content>
+        </Card>
+    );
+
     return (
         <WebLayout
             title="Booking Details"
@@ -194,7 +220,7 @@ export default function BookingDetail({ route, navigation }: any) {
                         </View>
                     )}
 
-                    {booking.status === 'accepted' && (
+                    {['accepted', 'confirmed'].includes(booking.status) && (
                         <>
                             <Button mode="outlined" buttonColor="white" textColor="#ef4444" style={{ borderColor: '#ef4444' }} onPress={handleCancel}>
                                 Cancel
@@ -224,7 +250,7 @@ export default function BookingDetail({ route, navigation }: any) {
                 </View>
             }
         >
-            <ScrollView style={styles.container}>
+            <View style={[styles.container, styles.scrollContent]}>
                 <View style={styles.grid}>
                     {/* Left Column - Booking Info */}
                     <View style={styles.leftColumn}>
@@ -294,42 +320,8 @@ export default function BookingDetail({ route, navigation }: any) {
                             </Card.Content>
                         </Card>
 
-
-                        <Card style={[styles.card, { marginTop: 24 }]}>
-                            <Card.Content>
-                                <Text style={styles.sectionTitle}>Job Status Timeline</Text>
-                                <View style={styles.timelineContainer}>
-                                    {[
-                                        { title: 'Booking Received', time: booking.createdAt, statusCheck: ['pending', 'confirmed', 'accepted', 'on_the_way', 'arrived', 'work_started', 'work_completed', 'completed'] },
-                                        { title: 'Vendor Accepted', time: booking.acceptedAt || (booking.status !== 'pending' ? booking.updatedAt : null), statusCheck: ['confirmed', 'accepted', 'on_the_way', 'arrived', 'work_started', 'work_completed', 'completed'] },
-                                        { title: 'Job Started', time: booking.startedAt, statusCheck: ['work_started', 'work_completed', 'completed'] },
-                                        { title: 'Work Completed', time: booking.otpVerifiedAt || booking.completedAt, statusCheck: ['work_completed', 'completed'] }
-                                    ].map((step, index, arr) => {
-                                        // Check if this step is completed based on current status
-                                        const isCompletedStep = step.statusCheck.includes(booking.status);
-                                        const hasTime = !!step.time;
-
-                                        return (
-                                            <View key={index} style={styles.timelineItem}>
-                                                <View style={styles.timeColumn}>
-                                                    <Text style={styles.timelineTime}>
-                                                        {hasTime && isCompletedStep ? new Date(step.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--'}
-                                                    </Text>
-                                                </View>
-                                                <View style={styles.timelineVisual}>
-                                                    <View style={[styles.timelineDot, { backgroundColor: isCompletedStep ? '#10b981' : '#cbd5e1' }]} />
-                                                    {index < arr.length - 1 && <View style={[styles.timelineLine, { backgroundColor: isCompletedStep ? '#10b981' : '#e2e8f0' }]} />}
-                                                </View>
-                                                <View style={styles.timelineContent}>
-                                                    <Text style={[styles.timelineTitle, { color: isCompletedStep ? '#1e293b' : '#94a3b8' }]}>{step.title}</Text>
-                                                    {isCompletedStep && hasTime && <Text style={styles.timelineDate}>{new Date(step.time).toLocaleDateString()}</Text>}
-                                                </View>
-                                            </View>
-                                        );
-                                    })}
-                                </View>
-                            </Card.Content>
-                        </Card>
+                        {/* Show timeline in left column ONLY if NOT completed (Active) */}
+                        {!isJobCompleted && timelineSection}
                     </View>
 
                     {/* Right Column - Customer Info */}
@@ -399,43 +391,11 @@ export default function BookingDetail({ route, navigation }: any) {
                                 )}
                             </Card.Content>
                         </Card>
+
+                        {/* Show timeline in right column ONLY if completed */}
+                        {isJobCompleted && timelineSection}
                     </View>
                 </View>
-
-
-                {/* OTP Modal */}
-                <Modal visible={showOtpModal} transparent animationType="fade" onRequestClose={() => setShowOtpModal(false)}>
-                    <View style={styles.modalOverlay}>
-                        <View style={styles.otpModalContainer}>
-                            <View style={styles.otpHeader}>
-                                <Text style={styles.otpTitle}>Verify OTP</Text>
-                                <IconButton icon="close" onPress={() => setShowOtpModal(false)} />
-                            </View>
-                            <Text style={styles.otpDesc}>Ask the customer for the 4-digit start OTP sent to their mobile app.</Text>
-
-                            <TextInput
-                                mode="outlined"
-                                label="Enter 4-digit OTP"
-                                value={otp}
-                                onChangeText={setOtp}
-                                keyboardType="number-pad"
-                                maxLength={4}
-                                style={styles.otpInput}
-                                autoFocus
-                            />
-
-                            <Button
-                                mode="contained"
-                                onPress={verifyOtpAndStart}
-                                loading={verifying}
-                                style={{ marginTop: 16 }}
-                                contentStyle={{ paddingVertical: 4 }}
-                            >
-                                Verify & Start Job
-                            </Button>
-                        </View>
-                    </View>
-                </Modal>
 
                 {/* Completion OTP Modal */}
                 <Modal visible={showCompleteOtpModal} transparent animationType="fade" onRequestClose={() => !completingJob && setShowCompleteOtpModal(false)}>
@@ -482,14 +442,19 @@ export default function BookingDetail({ route, navigation }: any) {
                         </View>
                     </View>
                 </Modal>
-            </ScrollView >
+            </View >
         </WebLayout >
     );
 }
 
 const styles = StyleSheet.create({
     container: {
-        flex: 1,
+        // flex: 1, // Removed to allow scroll
+        // height: '100%', // Removed to allow scroll
+        // overflow: 'hidden', // Removed to allow scroll
+    },
+    scrollContent: {
+        flexGrow: 1,
         padding: 32,
     },
     centerContainer: {

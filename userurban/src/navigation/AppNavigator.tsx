@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Platform } from 'react-native';
+import { Platform, View } from 'react-native';
 import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -148,7 +148,7 @@ const WebNavigator = () => {
 
         // Check URL on load
         const path = window.location.pathname.replace('/', '') || 'home';
-        const validRoutes = ['home', 'category', 'multi-service-booking', 'service-details', 'cart', 'checkout', 'bookings', 'profile', 'login', 'static'];
+        const validRoutes = ['home', 'category', 'multi-service-booking', 'service-details', 'cart', 'checkout', 'bookings', 'profile', 'login', 'static', 'booking-detail', 'track-job', 'help'];
         if (validRoutes.includes(path)) {
             setCurrentRoute({ name: path, params: {} });
         }
@@ -213,6 +213,13 @@ const WebNavigator = () => {
         </WebLayout>
     );
     if (currentRoute.name === 'booking-detail') return <WebBookingDetail onNavigate={navigate} params={currentRoute.params} />;
+    if (currentRoute.name === 'help') return (
+        <WebLayout onNavigate={navigate}>
+            <View style={{ flex: 1, padding: 20 }}>
+                <HelpCenterScreen navigation={{ goBack: () => navigate('home') }} />
+            </View>
+        </WebLayout>
+    );
     if (currentRoute.name === 'static') return <WebStaticPage onNavigate={navigate} page={currentRoute.params.page} />;
 
     return <WebHome onNavigate={navigate} />;

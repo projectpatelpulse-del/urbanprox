@@ -287,7 +287,7 @@ export default function BookingList({ navigation }: any) {
                       onPress={() => navigation.navigate('BookingDetail', { bookingId: booking.id })}
                     >
                       <View style={styles.bookingLeft}>
-                        <Text style={styles.bookingService}>{booking.serviceName}</Text>
+                        <Text style={styles.bookingService}>{booking.serviceName || booking.items?.[0]?.name || booking.items?.[0]?.title || 'Service'}</Text>
                         <Text style={styles.bookingCustomer}>{booking.customerName}</Text>
                         <View style={styles.bookingMetaRow}>
                           <MaterialCommunityIcons

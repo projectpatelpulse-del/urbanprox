@@ -24,25 +24,33 @@ export const WebCategory = ({ onNavigate, params }: { onNavigate: (route: string
         try {
             setLoading(true);
 
-            if (searchQuery) {
-                setIsLeafCategory(true);
-                return;
-            }
-
             // Always load addons for the category
             loadAddons();
 
             let effectiveCategoryId = categoryId;
+            const nameToSearch = searchQuery || categoryName;
 
-            // If no categoryId but we have categoryName, look up the category by name
-            if (!effectiveCategoryId && categoryName && categoryName !== 'Services') {
+            // If no categoryId but we have name, look up the category by name
+            if (!effectiveCategoryId && nameToSearch && nameToSearch !== 'Services') {
                 try {
-                    const mainCatsResponse = await api.getCategories('main');
-                    if (mainCatsResponse.success && mainCatsResponse.data) {
-                        const foundCat = mainCatsResponse.data.find(
-                            (cat: any) => cat.name.toLowerCase() === categoryName.toLowerCase() ||
-                                cat.name.toLowerCase().includes(categoryName.toLowerCase()) ||
-                                categoryName.toLowerCase().includes(cat.name.toLowerCase())
+                    // Fetch ALL categories levels to match children like 'Hair Cut'
+                    const [mainCats, subCats, childCats] = await Promise.all([
+                        api.getCategories('main'),
+                        api.getCategories('sub'),
+                        api.getCategories('child')
+                    ]);
+
+                    const allCats = [
+                        ...(mainCats.data || []),
+                        ...(subCats.data || []),
+                        ...(childCats.data || [])
+                    ];
+
+                    if (allCats.length > 0) {
+                        const foundCat = allCats.find(
+                            (cat: any) => cat.name.toLowerCase() === nameToSearch.toLowerCase() ||
+                                cat.name.toLowerCase().includes(nameToSearch.toLowerCase()) ||
+                                nameToSearch.toLowerCase().includes(cat.name.toLowerCase())
                         );
                         if (foundCat) {
                             effectiveCategoryId = foundCat._id || foundCat.id;
@@ -430,7 +438,7 @@ export const WebCategory = ({ onNavigate, params }: { onNavigate: (route: string
                                     >
                                         <View style={styles.subCategoryImageContainer}>
                                             <img
-                                                src={subCat.image || 'https://via.placeholder.com/150'}
+                                                src={(subCat.name === 'Deep Cleaning' || subCat.title === 'Deep Cleaning') ? 'https://images.unsplash.com/photo-1581578731117-104f8a746950?w=800' : (subCat.image || 'https://via.placeholder.com/150')}
                                                 alt={subCat.name}
                                                 style={{ width: '100%', height: '100%', objectFit: 'cover' } as any}
                                             />

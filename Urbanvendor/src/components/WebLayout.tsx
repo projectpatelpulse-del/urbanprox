@@ -151,6 +151,7 @@ const styles = StyleSheet.create({
         flex: 1,
         flexDirection: 'column',
         height: '100%',
+        minHeight: 0, // Ensure flex container respects parents constraints
     },
     header: {
         height: 80,
@@ -230,7 +231,8 @@ const styles = StyleSheet.create({
     },
     contentWrapper: {
         flex: 1,
-        overflow: 'hidden', // Let children handle scrolling
+        minHeight: 0, // CRITICAL: allows scrolling when content overflows
+        overflow: 'scroll', // Let children handle scrolling
     },
     // Notification Styles
     notificationDropdown: {

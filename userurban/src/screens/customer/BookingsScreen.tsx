@@ -55,9 +55,8 @@ export const BookingsScreen = ({ navigation }: any) => {
         return [];
     };
 
-    const handleTrack = () => {
-        // @ts-ignore
-        navigation.navigate('TrackJobScreen');
+    const handleTrack = (booking: any) => {
+        navigation.navigate('TrackJobScreen', { bookingId: booking._id || booking.id });
     };
 
     const handleRate = () => {
@@ -132,7 +131,7 @@ export const BookingsScreen = ({ navigation }: any) => {
                         <Ionicons name="construct-outline" size={24} color={colors.primary} />
                     </View>
                     <View style={styles.headerInfo}>
-                        <Text style={[styles.serviceName, { color: colors.text }]}>{item.serviceName || 'Service'}</Text>
+                        <Text style={[styles.serviceName, { color: colors.text }]}>{item.serviceName || item.items?.[0]?.name || item.items?.[0]?.title || 'Service'}</Text>
                         <Text style={[styles.dateTime, { color: colors.textSecondary }]}>
                             {item.scheduledDate} • {item.scheduledTime}
                         </Text>
@@ -159,7 +158,7 @@ export const BookingsScreen = ({ navigation }: any) => {
                     </View>
 
                     {['pending', 'accepted', 'on_the_way', 'arrived', 'work_started', 'confirmed'].includes(item.status) && (
-                        <TouchableOpacity onPress={handleTrack} style={[styles.actionButton, { backgroundColor: colors.primary }]}>
+                        <TouchableOpacity onPress={() => handleTrack(item)} style={[styles.actionButton, { backgroundColor: colors.primary }]}>
                             <Text style={[styles.actionButtonText, { color: colors.white }]}>Track Job</Text>
                         </TouchableOpacity>
                     )}
@@ -202,6 +201,7 @@ export const BookingsScreen = ({ navigation }: any) => {
                     const { api } = require('../../services/api');
                     api.getUserBookings('me').then((response: any) => {
                         if (response.success) {
+                            console.log('Fetched Bookings Sample:', JSON.stringify(response.data[0], null, 2));
                             setBookings(response.data);
                         }
                         setLoading(false);

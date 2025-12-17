@@ -145,6 +145,22 @@ class SocketService {
             if (this.onNotification) {
                 this.onNotification('Booking Completed', `Your service ${data.serviceName || ''} has been completed.`, 'success');
             }
+            // 🔔 Simple Web Browser Notification with Sound
+            if (Platform.OS === 'web') {
+                try {
+                    const audio = new (window as any).Audio('/notification.mp3');
+                    audio.volume = 1.0;
+                    audio.play().catch(() => { });
+                } catch (e) { }
+
+                if ('Notification' in window && Notification.permission === 'granted') {
+                    new Notification('Service Completed! 🌟', {
+                        body: `Your service ${data.serviceName || ''} has been completed successfully.`,
+                        icon: '/assets/icon.png',
+                        requireInteraction: true
+                    });
+                }
+            }
         });
 
         // 🔔 When vendor rejects and system is looking for next vendor
@@ -230,6 +246,30 @@ class SocketService {
             this.playSound();
             if (this.onNotification) {
                 this.onNotification(data.title, data.body, data.type || 'info');
+            }
+        });
+
+        // 🔄 Unified Status Update (Matches Backend Logic)
+        this.socket.on('booking_status_update', (data: any) => {
+            console.log('🔄 Booking Status Update:', data);
+            this.playSound();
+            if (this.onNotification) {
+                this.onNotification(data.title || 'Status Update', data.body || `Status: ${data.status}`, 'info');
+            }
+            // Web Notification
+            if (Platform.OS === 'web') {
+                try {
+                    const audio = new (window as any).Audio('/notification.mp3');
+                    audio.volume = 1.0;
+                    audio.play().catch(() => { });
+                } catch (e) { }
+
+                if ('Notification' in window && Notification.permission === 'granted') {
+                    new Notification(data.title || 'Status Updated', {
+                        body: data.body || '',
+                        icon: '/assets/icon.png'
+                    });
+                }
             }
         });
     }
