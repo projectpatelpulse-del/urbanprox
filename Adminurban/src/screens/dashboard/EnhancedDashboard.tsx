@@ -138,7 +138,7 @@ export const EnhancedDashboard = ({ onNavigate }: { onNavigate?: (page: string) 
                     {statCards.map((card, index) => (
                         <View key={index} style={styles.statCardWrapper}>
                             <LinearGradient
-                                colors={card.gradient}
+                                colors={card.gradient as any}
                                 style={styles.statCard}
                                 start={{ x: 0, y: 0 }}
                                 end={{ x: 1, y: 1 }}
@@ -285,7 +285,7 @@ const styles = StyleSheet.create({
         gap: 16,
     },
     statCardWrapper: {
-        width: isWeb ? 'calc(25% - 12px)' : (width - 56) / 2,
+        width: (isWeb ? 'calc(25% - 12px)' : (width - 56) / 2) as any,
         minWidth: 160,
     },
     statCard: {
@@ -389,7 +389,7 @@ const styles = StyleSheet.create({
         gap: 12,
     },
     actionCard: {
-        width: isWeb ? 'calc(25% - 9px)' : (width - 64) / 2,
+        width: (isWeb ? 'calc(25% - 9px)' : (width - 64) / 2) as any,
         minWidth: 140,
         backgroundColor: '#fff',
         borderRadius: 12,
