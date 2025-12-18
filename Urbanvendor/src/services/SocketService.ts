@@ -152,20 +152,41 @@ class SocketService {
       store.dispatch(addNotification(notification));
     });
 
-    this.socket.on('booking:cancelled', (data: { bookingId: string; reason: string }) => {
+    this.socket.on('booking_cancelled', (data: { bookingId: string; message: string }) => {
       console.log('❌ Booking cancelled:', data);
-      this.stopSound();
+      this.playSound(); // Alert the vendor with sound
 
       const notification: AppNotification = {
         id: Date.now().toString(),
         title: 'Booking Cancelled',
-        body: `Booking ${data.bookingId} was cancelled. Reason: ${data.reason}`,
+        body: data.message || `Booking ${data.bookingId} was cancelled.`,
         type: 'booking_cancelled',
         data: { bookingId: data.bookingId },
         isRead: false,
         createdAt: new Date().toISOString(),
       };
+
       store.dispatch(addNotification(notification));
+
+      // Update store safely
+      const state = store.getState();
+      // Use 'any' to bypass strict root state typing if needed, or assume booking slice exists
+      const existingBooking = (state.booking as any)?.activeBookings?.find((b: any) => b.id === data.bookingId);
+
+      if (existingBooking) {
+        store.dispatch(updateBookingInList({ ...existingBooking, status: 'cancelled_by_user' }));
+      }
+
+      // Web Notification
+      if (Platform.OS === 'web') {
+        import('./WebNotificationService').then(({ WebNotificationService }) => {
+          WebNotificationService.show(
+            'Booking Cancelled ❌',
+            data.message || `Booking ${data.bookingId} was cancelled.`,
+            { playSound: true }
+          );
+        });
+      }
     });
 
     this.socket.on('payment_received', (data: any) => {

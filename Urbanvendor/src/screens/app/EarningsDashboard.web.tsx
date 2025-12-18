@@ -1,26 +1,52 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, StyleSheet, ScrollView, Dimensions } from 'react-native';
-import { Card, Text, Button, DataTable, Divider } from 'react-native-paper';
+import { Card, Text, Button, DataTable, Divider, ActivityIndicator } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import WebLayout from '@/components/WebLayout';
 import { theme } from '@/theme/theme';
+import { useAppSelector, useAppDispatch } from '@/store';
+import api from '@/services/api';
+import { loadUserFromStorage } from '@/store/slices/authSlice';
 
 export default function EarningsDashboard() {
-    const transactions = [
-        { id: 1, date: 'Today, 4:30 PM', description: 'AC Service - Rahul Verma', amount: '+ ₹750', status: 'Completed' },
-        { id: 2, date: 'Yesterday, 2:00 PM', description: 'Full Home Cleaning - Karan Singh', amount: '+ ₹1,500', status: 'Completed' },
-        { id: 3, date: '20 Nov, 10:00 AM', description: 'Weekly Payout', amount: '- ₹5,200', status: 'Processed' },
-        { id: 4, date: '18 Nov, 6:00 PM', description: 'Deep Cleaning - Sneha Kapoor', amount: '+ ₹1,200', status: 'Completed' },
-    ];
+    const { user } = useAppSelector((state) => state.auth);
+    const dispatch = useAppDispatch();
+    const [transactions, setTransactions] = useState<any[]>([]);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        loadData();
+    }, []);
+
+    const loadData = async () => {
+        try {
+            setLoading(true);
+            // Refresh User Profile to get latest totalEarnings
+            await dispatch(loadUserFromStorage());
+
+            // Fetch Completed Bookings for Transactions
+            const res = await api.get('/bookings/completed?limit=10');
+            if (res.data.success) {
+                const allBookings = (res.data.data as any).data || [];
+                // Filter only successful earnings (work_completed)
+                const earnings = allBookings.filter((t: any) => t.status === 'work_completed');
+                setTransactions(earnings);
+            }
+        } catch (error) {
+            console.error('Failed to load earnings data:', error);
+        } finally {
+            setLoading(false);
+        }
+    };
 
     return (
         <WebLayout
             title="Earnings"
             subtitle="Track your revenue and payouts."
             actions={
-                <Button mode="outlined" icon="download" style={{ borderColor: '#e2e8f0' }}>
-                    Export Report
+                <Button mode="outlined" icon="download" style={{ borderColor: '#e2e8f0' }} onPress={loadData}>
+                    Refresh
                 </Button>
             }
         >
@@ -32,23 +58,23 @@ export default function EarningsDashboard() {
                             <MaterialCommunityIcons name="wallet" size={32} color="rgba(255,255,255,0.8)" />
                         </View>
                         <Text style={styles.summaryLabel}>Total Earnings</Text>
-                        <Text style={styles.summaryValue}>₹24,500</Text>
-                        <Text style={styles.summaryTrend}>+15% from last month</Text>
+                        <Text style={styles.summaryValue}>₹{(user as any)?.totalEarnings || '0'}</Text>
+                        <Text style={styles.summaryTrend}>+Updated now</Text>
                     </LinearGradient>
 
                     <Card style={styles.statCard}>
                         <Card.Content>
-                            <Text style={styles.statLabel}>Pending Payout</Text>
-                            <Text style={styles.statValue}>₹2,250</Text>
-                            <Text style={styles.statSub}>Processing on Friday</Text>
+                            <Text style={styles.statLabel}>Wallet Balance</Text>
+                            <Text style={styles.statValue}>₹{(user as any)?.walletBalance?.toFixed(2) || '0.00'}</Text>
+                            <Text style={styles.statSub}>Available to payout</Text>
                         </Card.Content>
                     </Card>
 
                     <Card style={styles.statCard}>
                         <Card.Content>
                             <Text style={styles.statLabel}>Jobs Completed</Text>
-                            <Text style={styles.statValue}>48</Text>
-                            <Text style={styles.statSub}>This month</Text>
+                            <Text style={styles.statValue}>{(user as any)?.totalJobs || '0'}</Text>
+                            <Text style={styles.statSub}>Lifetime</Text>
                         </Card.Content>
                     </Card>
                 </View>
@@ -59,31 +85,36 @@ export default function EarningsDashboard() {
                     <Card style={styles.tableCard}>
                         <Card.Content>
                             <Text style={styles.sectionTitle}>Recent Transactions</Text>
-                            <DataTable>
-                                <DataTable.Header>
-                                    <DataTable.Title>Date</DataTable.Title>
-                                    <DataTable.Title style={{ flex: 2 }}>Description</DataTable.Title>
-                                    <DataTable.Title>Status</DataTable.Title>
-                                    <DataTable.Title numeric>Amount</DataTable.Title>
-                                </DataTable.Header>
+                            {loading ? (
+                                <ActivityIndicator style={{ padding: 20 }} />
+                            ) : (
+                                <DataTable>
+                                    <DataTable.Header>
+                                        <DataTable.Title>Service</DataTable.Title>
+                                        <DataTable.Title style={{ flex: 2 }}>Details</DataTable.Title>
+                                        <DataTable.Title>Date</DataTable.Title>
+                                        <DataTable.Title numeric>Amount</DataTable.Title>
+                                    </DataTable.Header>
 
-                                {transactions.map((t) => (
-                                    <DataTable.Row key={t.id}>
-                                        <DataTable.Cell>{t.date}</DataTable.Cell>
-                                        <DataTable.Cell style={{ flex: 2 }}>{t.description}</DataTable.Cell>
-                                        <DataTable.Cell>
-                                            <Text style={{ color: t.status === 'Processed' ? '#3b82f6' : '#10b981', fontWeight: '500' }}>
-                                                {t.status}
-                                            </Text>
-                                        </DataTable.Cell>
-                                        <DataTable.Cell numeric>
-                                            <Text style={{ fontWeight: 'bold', color: t.amount.startsWith('-') ? '#ef4444' : '#10b981' }}>
-                                                {t.amount}
-                                            </Text>
-                                        </DataTable.Cell>
-                                    </DataTable.Row>
-                                ))}
-                            </DataTable>
+                                    {transactions.map((t) => (
+                                        <DataTable.Row key={t._id}>
+                                            <DataTable.Cell>{t.serviceName}</DataTable.Cell>
+                                            <DataTable.Cell style={{ flex: 2 }}>
+                                                {t.status === 'work_completed' ? 'Completed Job' : t.status}
+                                            </DataTable.Cell>
+                                            <DataTable.Cell>{new Date(t.completedAt || t.updatedAt).toLocaleDateString()}</DataTable.Cell>
+                                            <DataTable.Cell numeric>
+                                                <Text style={{ fontWeight: 'bold', color: '#10b981' }}>
+                                                    + ₹{t.totalAmount}
+                                                </Text>
+                                            </DataTable.Cell>
+                                        </DataTable.Row>
+                                    ))}
+                                    {transactions.length === 0 && (
+                                        <Text style={{ padding: 20, textAlign: 'center', color: '#64748b' }}>No transactions found</Text>
+                                    )}
+                                </DataTable>
+                            )}
                         </Card.Content>
                     </Card>
 
@@ -96,8 +127,8 @@ export default function EarningsDashboard() {
                                     <MaterialCommunityIcons name="bank" size={24} color="#6366f1" />
                                 </View>
                                 <View>
-                                    <Text style={styles.bankName}>HDFC Bank</Text>
-                                    <Text style={styles.accountNumber}>**** **** **** 4582</Text>
+                                    <Text style={styles.bankName}>{(user as any)?.bankDetails?.bankName || 'Bank Account'}</Text>
+                                    <Text style={styles.accountNumber}>**** {(user as any)?.bankDetails?.accountNumber?.slice(-4) || '****'}</Text>
                                 </View>
                                 <Button mode="text" style={{ marginLeft: 'auto' }}>Edit</Button>
                             </View>

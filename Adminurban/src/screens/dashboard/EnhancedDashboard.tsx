@@ -22,6 +22,7 @@ export const EnhancedDashboard = ({ onNavigate }: { onNavigate?: (page: string) 
         cancelledBookings: 0
     });
     const [loading, setLoading] = useState(true);
+    const [recentActivity, setRecentActivity] = useState<any[]>([]);
 
     useEffect(() => {
         fetchStats();
@@ -32,6 +33,7 @@ export const EnhancedDashboard = ({ onNavigate }: { onNavigate?: (page: string) 
         const response = await api.getDashboardStats();
         if (response.success) {
             setStats(response.data.stats);
+            setRecentActivity(response.data.recentActivity?.bookings || []);
         }
         setLoading(false);
     };
@@ -198,13 +200,34 @@ export const EnhancedDashboard = ({ onNavigate }: { onNavigate?: (page: string) 
                     </View>
                 </View>
 
-                {/* Recent Activity Placeholder */}
+                {/* Recent Activity */}
                 <View style={styles.section}>
                     <Text style={styles.sectionTitle}>Recent Activity</Text>
-                    <View style={styles.activityCard}>
-                        <Ionicons name="time-outline" size={48} color="#cbd5e1" />
-                        <Text style={styles.activityPlaceholder}>No recent activity</Text>
-                    </View>
+                    {recentActivity.length > 0 ? (
+                        <View style={styles.activityListContainer}>
+                            {recentActivity.map((activity, index) => (
+                                <View key={index} style={styles.activityItem}>
+                                    <View style={[styles.activityIconWrapper, { backgroundColor: '#3b82f615' }]}>
+                                        <Ionicons name="calendar-outline" size={20} color="#3b82f6" />
+                                    </View>
+                                    <View style={styles.activityContent}>
+                                        <Text style={styles.activityTitle}>{activity.serviceName || 'New Booking'}</Text>
+                                        <Text style={styles.activitySubtitle}>
+                                            {activity.user?.name || 'Customer'} • {activity.status}
+                                        </Text>
+                                    </View>
+                                    <Text style={styles.activityTime}>
+                                        {new Date(activity.createdAt).toLocaleDateString()}
+                                    </Text>
+                                </View>
+                            ))}
+                        </View>
+                    ) : (
+                        <View style={styles.activityCard}>
+                            <Ionicons name="time-outline" size={48} color="#cbd5e1" />
+                            <Text style={styles.activityPlaceholder}>No recent activity</Text>
+                        </View>
+                    )}
                 </View>
             </ScrollView>
         </ScreenWrapper>
@@ -412,4 +435,47 @@ const styles = StyleSheet.create({
         fontSize: 14,
         color: '#94a3b8',
     },
+    activityListContainer: {
+        backgroundColor: '#fff',
+        borderRadius: 16,
+        overflow: 'hidden',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.05,
+        shadowRadius: 8,
+        elevation: 2,
+    },
+    activityItem: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        padding: 16,
+        borderBottomWidth: 1,
+        borderBottomColor: '#f1f5f9',
+    },
+    activityIconWrapper: {
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginRight: 16,
+    },
+    activityContent: {
+        flex: 1,
+    },
+    activityTitle: {
+        fontSize: 15,
+        fontWeight: '600',
+        color: '#0f172a',
+        marginBottom: 2,
+    },
+    activitySubtitle: {
+        fontSize: 13,
+        color: '#64748b',
+        textTransform: 'capitalize',
+    },
+    activityTime: {
+        fontSize: 12,
+        color: '#94a3b8',
+    }
 });

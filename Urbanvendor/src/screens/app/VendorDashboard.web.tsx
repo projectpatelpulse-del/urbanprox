@@ -6,7 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { fetchActiveBookings, acceptBooking, rejectBooking } from '@/store/slices/bookingSlice';
-import { toggleOnlineStatus } from '@/store/slices/authSlice';
+import { toggleOnlineStatus, loadUserFromStorage } from '@/store/slices/authSlice';
 import WebLayout from '@/components/WebLayout';
 import SocketService from '../../services/SocketService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -81,6 +81,7 @@ export default function VendorDashboard({ navigation }: any) {
     // Initial fetch
     useEffect(() => {
         dispatch(fetchActiveBookings());
+        dispatch(loadUserFromStorage());
     }, [dispatch]);
 
     // 🔔 Show notification with LOOPING sound when new booking comes in
@@ -281,8 +282,8 @@ export default function VendorDashboard({ navigation }: any) {
                     {/* Quick Stats Overlay */}
                     <View style={styles.statsRow}>
                         <View style={styles.statItem}>
-                            <Text style={styles.statValue}>₹{user?.earnings?.todayEarnings || 0}</Text>
-                            <Text style={styles.statLabel}>Today's Earnings</Text>
+                            <Text style={styles.statValue}>₹{(user as any)?.walletBalance?.toFixed(2) || '0.00'}</Text>
+                            <Text style={styles.statLabel}>Wallet Balance</Text>
                         </View>
                         <View style={styles.statDivider} />
                         <View style={styles.statItem}>
@@ -292,7 +293,7 @@ export default function VendorDashboard({ navigation }: any) {
                         <View style={styles.statDivider} />
                         <View style={styles.statItem}>
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                                <Text style={styles.statValue}>{user?.rating || 'N/A'}</Text>
+                                <Text style={styles.statValue}>{(user as any)?.avgRating || '5.0'}</Text>
                                 <MaterialCommunityIcons name="star" size={20} color="#fbbf24" />
                             </View>
                             <Text style={styles.statLabel}>Rating</Text>

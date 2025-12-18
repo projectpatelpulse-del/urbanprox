@@ -103,12 +103,18 @@ export const BookingManagement = ({ onNavigate }: { onNavigate?: (page: string) 
 
     const stats = [
         { label: 'Total Bookings', value: filteredBookings.length.toString(), icon: 'calendar', gradient: ['#4facfe', '#00f2fe'] },
-        { label: 'Completed', value: filteredBookings.filter(b => b.status === 'completed').length.toString(), icon: 'checkmark-circle', gradient: ['#43e97b', '#38f9d7'] },
-        { label: 'Pending', value: filteredBookings.filter(b => b.status === 'pending').length.toString(), icon: 'time', gradient: ['#fa709a', '#fee140'] },
+        { label: 'Completed', value: filteredBookings.filter(b => ['completed', 'work_completed'].includes(b.status)).length.toString(), icon: 'checkmark-circle', gradient: ['#43e97b', '#38f9d7'] },
+        { label: 'Pending', value: filteredBookings.filter(b => ['pending', 'searching_vendor', 'waiting_vendor_response', 'waiting_user_approval'].includes(b.status)).length.toString(), icon: 'time', gradient: ['#fa709a', '#fee140'] },
     ];
 
     const getStatusColor = (status: string) => {
-        switch (status) {
+        const s = status.toLowerCase();
+        if (['completed', 'work_completed'].includes(s)) return '#10b981';
+        if (['pending', 'searching_vendor', 'waiting_vendor_response', 'waiting_user_approval'].includes(s)) return '#f59e0b';
+        if (['cancelled', 'cancelled_by_user', 'rejected', 'rejected_by_vendor', 'no_vendor_available'].includes(s)) return '#ef4444';
+        if (['accepted', 'confirmed', 'on_the_way', 'arrived', 'work_started'].includes(s)) return '#3b82f6';
+
+        switch (s) {
             case 'completed': return '#10b981';
             case 'pending': return '#f59e0b';
             case 'cancelled': return '#ef4444';
@@ -118,7 +124,13 @@ export const BookingManagement = ({ onNavigate }: { onNavigate?: (page: string) 
     };
 
     const getStatusBg = (status: string) => {
-        switch (status) {
+        const s = status.toLowerCase();
+        if (['completed', 'work_completed'].includes(s)) return '#d1fae5';
+        if (['pending', 'searching_vendor', 'waiting_vendor_response', 'waiting_user_approval'].includes(s)) return '#fef3c7';
+        if (['cancelled', 'cancelled_by_user', 'rejected', 'rejected_by_vendor', 'no_vendor_available'].includes(s)) return '#fee2e2';
+        if (['accepted', 'confirmed', 'on_the_way', 'arrived', 'work_started'].includes(s)) return '#dbeafe';
+
+        switch (s) {
             case 'completed': return '#d1fae5';
             case 'pending': return '#fef3c7';
             case 'cancelled': return '#fee2e2';

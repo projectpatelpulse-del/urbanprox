@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, ActivityIndicator, Platform } from 'react-native';
 import { WebLayout } from './WebLayout';
 import { colors, spacing, typography, shadows, borderRadius, palette } from '../../theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
@@ -100,6 +100,55 @@ export const WebBookingDetail: React.FC<WebBookingDetailProps> = ({ onNavigate, 
     }
 
     const statusInfo = STATUS_CONFIG[booking.status] || STATUS_CONFIG.pending;
+
+    // Cancellation Logic (5 minutes window)
+    const [cancelTimeLeft, setCancelTimeLeft] = useState(0);
+
+    useEffect(() => {
+        if (!booking) return;
+        const checkTimer = () => {
+            const createdAt = new Date(booking.createdAt).getTime();
+            const now = Date.now();
+            const diff = now - createdAt;
+            const limit = 5 * 60 * 1000; // 5 minutes
+            if (diff < limit) {
+                setCancelTimeLeft(Math.ceil((limit - diff) / 1000));
+            } else {
+                setCancelTimeLeft(0);
+            }
+        };
+        checkTimer();
+        const interval = setInterval(checkTimer, 1000);
+        return () => clearInterval(interval);
+    }, [booking]);
+
+    const formatCancelTime = (seconds: number) => {
+        const m = Math.floor(seconds / 60);
+        const s = seconds % 60;
+        return `${m}:${s < 10 ? '0' : ''}${s}`;
+    };
+
+    const handleCancelBooking = async () => {
+        if (!booking?._id) return;
+        // Simple web confirmation
+        if (Platform.OS === 'web' && !window.confirm('Are you sure you want to cancel?')) return;
+
+        try {
+            setLoading(true);
+            const res = await api.cancelBooking(booking._id);
+            if (res.success) {
+                // Navigate back to bookings list
+                onNavigate('bookings');
+            } else {
+                // Handle error (maybe toast in future)
+                console.warn(res.message);
+            }
+        } catch (error) {
+            console.error('Cancel failed', error);
+        } finally {
+            setLoading(false);
+        }
+    };
 
     const scrollViewRef = useRef<ScrollView>(null);
 
@@ -290,9 +339,14 @@ export const WebBookingDetail: React.FC<WebBookingDetailProps> = ({ onNavigate, 
                                 <Text style={styles.outlineButtonText}>Need Help?</Text>
                             </TouchableOpacity>
 
-                            {['pending', 'accepted'].includes(booking.status) && (
-                                <TouchableOpacity style={[styles.outlineButton, { borderColor: colors.error }]}>
-                                    <Text style={[styles.outlineButtonText, { color: colors.error }]}>Cancel Booking</Text>
+                            {cancelTimeLeft > 0 && ['pending', 'accepted', 'confirmed', 'searching_vendor', 'waiting_vendor_response'].includes(booking.status) && (
+                                <TouchableOpacity
+                                    style={[styles.outlineButton, { borderColor: colors.error }]}
+                                    onPress={handleCancelBooking}
+                                >
+                                    <Text style={[styles.outlineButtonText, { color: colors.error }]}>
+                                        Cancel Booking ({formatCancelTime(cancelTimeLeft)})
+                                    </Text>
                                 </TouchableOpacity>
                             )}
                         </View>

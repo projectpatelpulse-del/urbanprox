@@ -213,6 +213,11 @@ export const api = {
         return response.data;
     },
 
+    cancelBooking: async (bookingId: string) => {
+        const response = await apiClient.post(`/bookings/${bookingId}/cancel`);
+        return response.data;
+    },
+
     getBookingOtp: async (bookingId: string) => {
         const response = await apiClient.get<ApiResponse<{ otp: string, bookingId: string, fullBookingId: string }>>(`/bookings/${bookingId}/otp`);
         return response.data;

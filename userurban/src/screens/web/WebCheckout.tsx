@@ -363,6 +363,13 @@ export const WebCheckout = ({ onNavigate, params }: { onNavigate: (route: string
                     },
                     totalAmount: totalItemPrice,
                     addons: item.addons || [],
+                    items: [{
+                        serviceId: item.id,
+                        name: item.title,
+                        price: item.price,
+                        quantity: item.quantity || 1,
+                        image: item.image
+                    }],
                     totalDuration: totalDuration,
                     paymentMethod: selectedPayment,
                     paymentStatus: selectedPayment === 'online' ? 'paid' : 'pending'
