@@ -67,9 +67,7 @@ See [DEPLOYMENT_VPS.md](./DEPLOYMENT_VPS.md) for server-side configuration.
 
 ---
 
-## 👤 Admin Credentials
-- **Email:** `admin@urbanprox.com`
-- **Password:** `admin123`
+
 
 ---
 
