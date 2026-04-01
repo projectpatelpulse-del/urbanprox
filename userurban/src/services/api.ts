@@ -4,8 +4,8 @@ import { ApiResponse, Vendor, Service, Booking } from '../types';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 
-// Your current local IP address - CHANGE THIS when your IP changes
-const LOCAL_IP = '192.168.1.38';
+// Your current local IP address - Updated to match your machine
+const LOCAL_IP = '192.168.0.186';
 
 // Get API URL from environment with proper fallbacks
 const getBaseUrl = () => {
@@ -41,7 +41,7 @@ console.log('🌐 API Base URL:', BASE_URL);
 
 const apiClient = axios.create({
     baseURL: BASE_URL,
-    timeout: 10000,
+    timeout: 60000,
     headers: {
         'Content-Type': 'application/json',
     },
